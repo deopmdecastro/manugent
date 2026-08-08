@@ -3882,6 +3882,8 @@ app.get('/', serveReactShell)
 app.get('/landing', serveReactShell)
 app.get('/login', serveReactShell)
 app.get('/react/index.html', serveReactShell)
+// Migração React — rota de preview do novo layout do dashboard (Módulo 1). Não substitui /dashboard.
+app.get('/react-preview/dashboard', serveReactShell)
 app.get('/esqueci-password', serveReactShell)
 app.get('/contactar-administrador', serveReactShell)
 app.get('/documentacao', serveReactShell)

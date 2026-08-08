@@ -27,6 +27,7 @@ import { CookiesPage } from './pages/static/CookiesPage'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { LanguageProvider } from './contexts/LanguageContext'
 import { CookieConsent } from './components/landing/CookieConsent'
+import { DashboardPreviewPage } from './pages/dashboard/DashboardPreviewPage'
 
 export function App() {
   return (
@@ -60,6 +61,8 @@ export function App() {
             <Route path="/cookies" element={<CookiesPage />} />
             <Route path="/superadmin" element={<SuperAdminPage />} />
             <Route path="/admin-empresa" element={<EmpresaAdminPage />} />
+            {/* Migração React — rota de preview apenas, não substitui /dashboard (legado) */}
+            <Route path="/react-preview/dashboard" element={<DashboardPreviewPage />} />
             <Route path="/react/index.html" element={<Navigate to="/landing" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
