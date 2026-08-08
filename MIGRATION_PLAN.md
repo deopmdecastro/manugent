@@ -29,7 +29,10 @@
 |---|--------|--------|-------|
 | 1 | Layout base (Sidebar + Topbar + shell) | ✅ Implementado e validado visualmente pelo utilizador | `src/frontend/src/layouts/DashboardLayout.tsx`, `components/dashboard/{Sidebar,Topbar}.tsx`. |
 | 2 | Autenticação ligada ao dashboard novo | ✅ Implementado (preview) | `components/dashboard/RequireAuth.tsx` (guard de rota, reutiliza `useAuth` existente, sem novo sistema de auth). `LoginPage.tsx` ganhou suporte aditivo a `?redirect=` (sanitizado, só paths internos) — o comportamento por omissão (`/app/`) e os redirecionamentos fixos de superadmin/admin/demo continuam exatamente iguais. `DashboardPreviewPage` replica o fallback `applyPermissions()` do legado (se a página atual não é permitida para o role, salta para a primeira página permitida). Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
-| 3 | Dashboard / KPIs | ⏳ Pendente | |
+| 3a | Dashboard/KPIs — Hero + 4 métricas principais | ✅ Implementado (preview) | `pages/dashboard/DashboardHome.tsx`, dados reais via `/api/stats` (mapeamento confirmado com `get_dashboard_stats()` na migration `20260801140908`: `open_total`≈"OTs Abertas", `completed`≈"OTs Concluídas", `urgent`≈"Críticas", `equip_total`≈"Equipamentos" — mesma semântica do legado). Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
+| 3b | Dashboard — 7 KPIs compactos (MTTR/MTBF/disponibilidade/SLA/custos/horas) + histórico | ⏳ Pendente | Requer lista completa de OTs (`/api/work-orders`) para replicar as fórmulas client-side do legado (`getOTHours`, `getOTCost`, etc. em `renderExecutiveDashboard`). |
+| 3c | Dashboard — widgets secundários (equip. críticos, rentabilidade, automação, stock, compras, contratos, faturação) | ⏳ Pendente | Nota: no legado, vários destes widgets (stock, automação, parte da rentabilidade) usam **dados fixos/demo**, não ligados à BD real — replicar fielmente inclui manter esses valores fixos, não "corrigir". |
+| 3d | Dashboard — atividade recente, conhecimento, OTs recentes, ações rápidas | ⏳ Pendente | Depende de módulos de OTs/Conhecimento ainda não migrados (navegação para detalhe de OT, modais de criação). |
 | 4 | Clientes | ⏳ Pendente | |
 | 5 | Edifícios | ⏳ Pendente | |
 | 6 | Equipamentos | ⏳ Pendente | |
@@ -47,4 +50,6 @@
 
 ## Próximo passo
 
-Validação do Módulo 2 pelo utilizador (login em `/login`, confirmar redirecionamento de volta a `/react-preview/dashboard` quando `?redirect=` está presente, e testar "Sair" dentro do preview) antes de avançar para o Módulo 3 (Dashboard/KPIs) dentro da rota de preview.
+Validação do Módulo 3a pelo utilizador (comparar os 4 cartões de métricas em `/react-preview/dashboard`
+com os mesmos em `/dashboard`, idealmente com dados reais na BD) antes de avançar para o Módulo 3b (KPIs
+compactos) ou saltar para outro módulo (ex: Clientes) se preferires intercalar.

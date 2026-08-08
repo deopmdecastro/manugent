@@ -3,6 +3,7 @@ import { useAuth, type Role } from '../../hooks/useAuth'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { RequireAuth } from '../../components/dashboard/RequireAuth'
 import { canAccessPage, NAV_GROUPS, NAV_FOOTER } from '../../config/dashboardNav'
+import { DashboardHome } from './DashboardHome'
 
 const ALL_PAGES = [...NAV_GROUPS.flatMap((g) => g.items), ...NAV_FOOTER]
 
@@ -31,20 +32,24 @@ function DashboardPreviewContent() {
 
   return (
     <DashboardLayout currentPage={page} onNavigate={setPage}>
-      <div className="card p-6">
-        <h1 className="text-xl font-bold mono mb-2">Preview do novo layout (Módulo 1 + 2)</h1>
-        <p className="text-sm opacity-70">
-          Sessão: <strong>{user?.name}</strong> ({user?.role}) · Página selecionada: <strong>{page}</strong>
-        </p>
-        <p className="text-sm opacity-50 mt-3">
-          Este ecrã existe apenas para validação visual do layout/sidebar/topbar/autenticação migrados.
-          Os módulos de negócio (Ordens de Trabalho, Clientes, Equipamentos, etc.) ainda vivem em{' '}
-          <code>/dashboard</code> e serão migrados um a um.
-        </p>
-        <button className="btn-ghost mt-4" onClick={logout}>
-          Sair (testar guard de autenticação)
-        </button>
-      </div>
+      {page === 'dashboard' ? (
+        <DashboardHome />
+      ) : (
+        <div className="card p-6">
+          <h1 className="text-xl font-bold mono mb-2">Preview do novo layout (Módulo 1 + 2)</h1>
+          <p className="text-sm opacity-70">
+            Sessão: <strong>{user?.name}</strong> ({user?.role}) · Página selecionada: <strong>{page}</strong>
+          </p>
+          <p className="text-sm opacity-50 mt-3">
+            Este ecrã existe apenas para validação visual do layout/sidebar/topbar/autenticação migrados.
+            Os módulos de negócio (Ordens de Trabalho, Clientes, Equipamentos, etc.) ainda vivem em{' '}
+            <code>/dashboard</code> e serão migrados um a um.
+          </p>
+          <button className="btn-ghost mt-4" onClick={logout}>
+            Sair (testar guard de autenticação)
+          </button>
+        </div>
+      )}
     </DashboardLayout>
   )
 }
