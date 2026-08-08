@@ -1,6 +1,13 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+
+// Only paths inside the app are accepted, to avoid an open-redirect via the `redirect` query param.
+function sanitizeRedirect(value: string | null): string | null {
+  if (!value) return null
+  if (!value.startsWith('/') || value.startsWith('//')) return null
+  return value
+}
 
 const ROLES = [
   { key: 'superadmin', label: 'superadmin', email: 'superadmin@manugent.pt', icon: 'fa-crown' },
@@ -35,7 +42,13 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [lightPreview, setLightPreview] = useState(false)
-  const [redirectTo, setRedirectTo] = useState('/app/')
+  const [searchParams] = useSearchParams()
+  // Demo role buttons still explicitly force their own destination (unchanged behaviour).
+  const [manualRedirect, setManualRedirect] = useState<string | null>(null)
+  // Preserves the exact previous default ('/app/') when no `redirect` param is present —
+  // this only kicks in for links that explicitly ask to return somewhere (e.g. the new
+  // dashboard-shell guard), so it never changes behaviour for existing entry points.
+  const redirectTo = manualRedirect || sanitizeRedirect(searchParams.get('redirect')) || '/app/'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -131,7 +144,7 @@ export function LoginPage() {
                   role="tab"
                   aria-selected={activeRole === r.key}
                   className={`auth-role-pill ${activeRole === r.key ? 'is-active' : ''}`}
-                  onClick={() => { setEmail(r.email); setPassword('Demo@2026'); setRedirectTo(r.key === 'superadmin' ? '/superadmin' : r.key === 'admin' ? '/admin-empresa' : '/app/') }}
+                  onClick={() => { setEmail(r.email); setPassword('Demo@2026'); setManualRedirect(r.key === 'superadmin' ? '/superadmin' : r.key === 'admin' ? '/admin-empresa' : '/app/') }}
                 >
                   <i className={`fas ${r.icon}`} /> {r.label}
                 </button>

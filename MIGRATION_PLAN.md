@@ -27,8 +27,8 @@
 
 | # | Módulo | Estado | Notas |
 |---|--------|--------|-------|
-| 1 | Layout base (Sidebar + Topbar + shell) | ✅ Implementado (preview) | `src/frontend/src/layouts/DashboardLayout.tsx`, `components/dashboard/{Sidebar,Topbar}.tsx`. Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. Falta: validação visual pelo utilizador antes de promover para rota real. |
-| 2 | Autenticação ligada ao dashboard novo | ⏳ Pendente | Reutilizar `useAuth`/JWT existente; já há bridge para localStorage do legado. |
+| 1 | Layout base (Sidebar + Topbar + shell) | ✅ Implementado e validado visualmente pelo utilizador | `src/frontend/src/layouts/DashboardLayout.tsx`, `components/dashboard/{Sidebar,Topbar}.tsx`. |
+| 2 | Autenticação ligada ao dashboard novo | ✅ Implementado (preview) | `components/dashboard/RequireAuth.tsx` (guard de rota, reutiliza `useAuth` existente, sem novo sistema de auth). `LoginPage.tsx` ganhou suporte aditivo a `?redirect=` (sanitizado, só paths internos) — o comportamento por omissão (`/app/`) e os redirecionamentos fixos de superadmin/admin/demo continuam exatamente iguais. `DashboardPreviewPage` replica o fallback `applyPermissions()` do legado (se a página atual não é permitida para o role, salta para a primeira página permitida). Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
 | 3 | Dashboard / KPIs | ⏳ Pendente | |
 | 4 | Clientes | ⏳ Pendente | |
 | 5 | Edifícios | ⏳ Pendente | |
@@ -47,4 +47,4 @@
 
 ## Próximo passo
 
-Validação visual do Módulo 1 pelo utilizador (`npm run dev:frontend`, visitar `/react-preview/dashboard`) antes de avançar para o Módulo 2 (autenticação ligada ao novo shell) ou diretamente para o Módulo 3 (Dashboard/KPIs) dentro da rota de preview.
+Validação do Módulo 2 pelo utilizador (login em `/login`, confirmar redirecionamento de volta a `/react-preview/dashboard` quando `?redirect=` está presente, e testar "Sair" dentro do preview) antes de avançar para o Módulo 3 (Dashboard/KPIs) dentro da rota de preview.
