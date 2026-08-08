@@ -4568,13 +4568,19 @@
         </div>
       </div>
 
-      <!-- CHAT (público por Pedido/Obra ou por Empresa; suporta canais privados) -->
+      <!-- CHAT (público por Pedido/Obra, OT, Equipamento ou Empresa; suporta canais privados e conversas diretas) -->
       <div id="page-chat" class="page fade-in">
         <div class="flex items-center justify-between mb-6 page-header">
           <div>
             <h1 class="mono">Chat</h1>
-            <p>Comunicação da equipa — por Pedido/Obra ou canal geral da Empresa</p>
+            <p>Comunicação da equipa — direto, por OT/Pedido/Obra/Equipamento, ou canal geral da Empresa</p>
           </div>
+          <button class="btn-primary" onclick="openStartChatModal()"><i class="fas fa-comment-medical"></i> Iniciar Chat</button>
+        </div>
+        <div id="chat-scope-breadcrumb" class="flex items-center gap-2 mb-3 text-sm text-slate-400" style="display:none">
+          <i class="fas fa-diagram-project"></i>
+          <span id="chat-scope-breadcrumb-label"></span>
+          <button class="btn-ghost btn-sm" onclick="returnToGeneralChat()"><i class="fas fa-house"></i> Geral da Empresa</button>
         </div>
         <div class="grid md:grid-cols-3 gap-5" style="min-height:520px">
           <div class="card p-3 md:col-span-1">
@@ -4586,6 +4592,47 @@
           </div>
           <div class="card p-0 md:col-span-2 flex flex-col" style="min-height:520px">
             <div id="chat-main-widget" class="flex-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal: iniciar chat (direto com utilizador, ou associado a OT/Pedido/Obra/Equipamento) -->
+      <div id="modal-start-chat" class="modal-overlay" style="display:none">
+        <div class="modal-content" style="max-width:480px">
+          <h3 class="font-semibold mb-4">Iniciar Chat</h3>
+          <div class="flex bg-white/5 rounded-lg p-1 mb-4">
+            <button class="tab-btn active" id="start-chat-tab-direct" onclick="setStartChatTab('direct')">Conversa direta</button>
+            <button class="tab-btn" id="start-chat-tab-associate" onclick="setStartChatTab('associate')">Associar a...</button>
+          </div>
+
+          <div id="start-chat-panel-direct">
+            <input type="text" id="start-chat-user-search" class="input-field w-full mb-3" placeholder="Pesquisar utilizador…" oninput="renderStartChatUserList()">
+            <div id="start-chat-user-list" class="space-y-1" style="max-height:320px;overflow-y:auto"></div>
+          </div>
+
+          <div id="start-chat-panel-associate" style="display:none">
+            <div class="space-y-3">
+              <div>
+                <label class="text-sm text-slate-400">Tipo</label>
+                <select id="start-chat-associate-type" class="input-field w-full" onchange="renderStartChatAssociateOptions()">
+                  <option value="work_order">OT</option>
+                  <option value="maintenance_request">Pedido/Obra</option>
+                  <option value="equipment">Equipamento</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-sm text-slate-400">Item</label>
+                <select id="start-chat-associate-item" class="input-field w-full"></select>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-5">
+              <button class="btn-ghost" onclick="document.getElementById('modal-start-chat').style.display='none'">Cancelar</button>
+              <button class="btn-primary" onclick="confirmStartChatAssociate()">Abrir chat</button>
+            </div>
+          </div>
+
+          <div class="flex justify-end mt-3" id="start-chat-close-row">
+            <button class="btn-ghost" onclick="document.getElementById('modal-start-chat').style.display='none'">Fechar</button>
           </div>
         </div>
       </div>
@@ -7798,7 +7845,7 @@ function showPage(page) {
   if (page === 'purchases') renderPurchases();
   if (page === 'quotes') renderQuotes();
   if (page === 'requests') renderMaintenanceRequests();
-  if (page === 'chat') openChatScope('empresa', currentEmpresaScopeId());
+  if (page === 'chat') { setChatScopeBreadcrumb(null); openChatScope('empresa', currentEmpresaScopeId()); }
   if (page === 'calendar') renderCalendar();
   if (page === 'ai-assistant') checkAIStatus();
   if (page === 'notifications') renderNotifications();
@@ -10606,6 +10653,117 @@ async function confirmNewChatChannel() {
     if (result && result.channel) openChatChannel(result.channel.id);
   } catch (error) {
     showToast('Não foi possível criar o canal: ' + (error.message || 'erro desconhecido'));
+  }
+}
+
+// ── Iniciar Chat: conversa direta com um utilizador, ou associar a uma
+// OT / Pedido/Obra / Equipamento ────────────────────────────────────────────
+function setChatScopeBreadcrumb(label) {
+  var bar = document.getElementById('chat-scope-breadcrumb');
+  var labelEl = document.getElementById('chat-scope-breadcrumb-label');
+  if (!bar || !labelEl) return;
+  if (label) { labelEl.textContent = label; bar.style.display = 'flex'; }
+  else { bar.style.display = 'none'; }
+}
+
+function returnToGeneralChat() {
+  document.getElementById('modal-start-chat').style.display = 'none';
+  setChatScopeBreadcrumb(null);
+  openChatScope('empresa', currentEmpresaScopeId());
+}
+
+function openStartChatModal() {
+  setStartChatTab('direct');
+  var search = document.getElementById('start-chat-user-search');
+  if (search) search.value = '';
+  renderStartChatUserList();
+  var typeSel = document.getElementById('start-chat-associate-type');
+  if (typeSel) typeSel.value = 'work_order';
+  renderStartChatAssociateOptions();
+  document.getElementById('modal-start-chat').style.display = 'flex';
+}
+
+function setStartChatTab(tab) {
+  document.getElementById('start-chat-tab-direct').classList.toggle('active', tab === 'direct');
+  document.getElementById('start-chat-tab-associate').classList.toggle('active', tab === 'associate');
+  document.getElementById('start-chat-panel-direct').style.display = tab === 'direct' ? 'block' : 'none';
+  document.getElementById('start-chat-panel-associate').style.display = tab === 'associate' ? 'block' : 'none';
+  document.getElementById('start-chat-close-row').style.display = tab === 'direct' ? 'flex' : 'none';
+}
+
+function renderStartChatUserList() {
+  var list = document.getElementById('start-chat-user-list');
+  if (!list) return;
+  var q = (document.getElementById('start-chat-user-search').value || '').toLowerCase().trim();
+  var users = (APP.users || []).filter(function(u) {
+    if (!u.id || u.id === currentUserId()) return false;
+    if (!q) return true;
+    return (u.name || '').toLowerCase().indexOf(q) !== -1 || (u.email || '').toLowerCase().indexOf(q) !== -1;
+  });
+  if (!users.length) { list.innerHTML = '<p class="text-slate-500 text-sm px-1">Nenhum utilizador encontrado.</p>'; return; }
+  list.innerHTML = users.map(function(u) {
+    return '<div class="sidebar-item" style="border-radius:8px;cursor:pointer" onclick="openDirectChat(\'' + u.id + '\')">' +
+      '<i class="fas fa-user-circle"></i> <span class="font-medium">' + escapeHtml(u.name || u.email) + '</span>' +
+      ' <span class="badge ' + getRoleBadgeClass(u.role) + '" style="margin-left:6px">' + getRoleLabel(u.role) + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+function chatAssociateSourceList(type) {
+  if (type === 'work_order') return (APP.ots || []).slice().reverse();
+  if (type === 'maintenance_request') return (APP.maintenanceRequests || []).slice().reverse();
+  if (type === 'equipment') return (APP.equipment || []).slice();
+  return [];
+}
+function chatAssociateItemLabel(type, item) {
+  if (type === 'work_order') return (item.id || '') + ' · ' + (item.title || 'OT');
+  if (type === 'maintenance_request') return item.title || item.id || 'Pedido/Obra';
+  if (type === 'equipment') return item.name || item.code || 'Equipamento';
+  return item.id;
+}
+function renderStartChatAssociateOptions() {
+  var typeSel = document.getElementById('start-chat-associate-type');
+  var itemSel = document.getElementById('start-chat-associate-item');
+  if (!typeSel || !itemSel) return;
+  var type = typeSel.value;
+  var items = chatAssociateSourceList(type);
+  if (!items.length) { itemSel.innerHTML = '<option value="">Nenhum registo disponível</option>'; return; }
+  itemSel.innerHTML = items.map(function(item) {
+    return '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(chatAssociateItemLabel(type, item)) + '</option>';
+  }).join('');
+  enhanceSelects();
+}
+async function confirmStartChatAssociate() {
+  var type = document.getElementById('start-chat-associate-type').value;
+  var itemSel = document.getElementById('start-chat-associate-item');
+  var id = itemSel.value;
+  if (!id) { showToast('Escolhe um item para associar o chat.'); return; }
+  var items = chatAssociateSourceList(type);
+  var item = items.find(function(x) { return String(x.id) === String(id); });
+  var typeLabel = type === 'work_order' ? 'OT' : (type === 'maintenance_request' ? 'Pedido/Obra' : 'Equipamento');
+  document.getElementById('modal-start-chat').style.display = 'none';
+  setChatScopeBreadcrumb(typeLabel + ' · ' + (item ? chatAssociateItemLabel(type, item) : id));
+  await openChatScope(type, id);
+}
+
+async function openDirectChat(targetUserId) {
+  document.getElementById('modal-start-chat').style.display = 'none';
+  try {
+    var result = await apiRequest('/api/chat/direct', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: currentUserId(), targetUserId: targetUserId })
+    });
+    var channel = result && result.channel;
+    if (!channel) throw new Error('Canal não disponível');
+    var target = (APP.users || []).find(function(u) { return u.id === targetUserId; });
+    stopChatPolling();
+    APP.chat.scopeType = 'direct';
+    APP.chat.scopeId = channel.scope_id;
+    APP.chat.widgetContainerId = null;
+    setChatScopeBreadcrumb('Conversa direta' + (target ? ' · ' + (target.name || target.email) : ''));
+    await refreshChatChannelList();
+  } catch (error) {
+    showToast('Não foi possível abrir o chat: ' + (error.message || 'erro desconhecido'));
   }
 }
 

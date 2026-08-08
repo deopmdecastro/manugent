@@ -2,7 +2,7 @@ import 'dotenv/config'
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync, createReadStream, statSync, unlinkSync } from 'node:fs'
 import { join, resolve, extname, basename } from 'node:path'
-import { randomUUID, randomBytes } from 'node:crypto'
+import { randomUUID, randomBytes, createHash } from 'node:crypto'
 
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -1893,11 +1893,23 @@ app.delete('/api/pause-reasons/:id', async (c) => {
 })
 
 // ── Routes: Chat ─────────────────────────────────────────────────────────
-// Chat por escopo — "maintenance_request" (Pedido/Obra) ou "empresa" — cada
-// um público (visível a todos com acesso ao escopo) ou privado (só membros
-// explicitamente adicionados ao canal).
+// Chat por escopo — "maintenance_request" (Pedido/Obra), "empresa" (canal
+// geral), "work_order" (OT), "equipment" (Equipamento) ou "direct" (conversa
+// 1-para-1 entre dois utilizadores) — cada um público (visível a todos com
+// acesso ao escopo) ou privado (só membros explicitamente adicionados ao
+// canal). Canais "direct" são sempre privados e geridos pelo endpoint
+// dedicado /api/chat/direct abaixo.
 
-const CHAT_SCOPE_TYPES = ['maintenance_request', 'empresa']
+const CHAT_SCOPE_TYPES = ['maintenance_request', 'empresa', 'work_order', 'equipment', 'direct']
+
+// Converte um par de userIds num scopeId (uuid) determinístico e simétrico,
+// para que a mesma conversa direta seja sempre encontrada independentemente
+// de quem a inicia.
+function directChatScopeId(userIdA: string, userIdB: string): string {
+  const pairKey = [userIdA, userIdB].sort().join(':')
+  const hash = createHash('md5').update(pairKey).digest('hex')
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20)}`
+}
 
 // Lista os canais visíveis a um utilizador para um dado escopo: o canal
 // público (se existir) mais os canais privados de que é membro.
@@ -2001,6 +2013,45 @@ app.post('/api/chat/channels/:id/members', async (c) => {
     return c.json({ success: true })
   } catch (error) {
     return jsonError(c, error instanceof Error ? error.message : 'Could not add chat members')
+  }
+})
+
+// Abre (ou cria, se ainda não existir) a conversa direta 1-para-1 entre dois
+// utilizadores. Idempotente: chamadas repetidas devolvem sempre o mesmo canal.
+app.post('/api/chat/direct', async (c) => {
+  try {
+    const db = requireDb()
+    const body = await c.req.json()
+    const userId = body.userId as string | undefined
+    const targetUserId = body.targetUserId as string | undefined
+    if (!userId || !targetUserId) return jsonError(c, 'userId e targetUserId são obrigatórios')
+    if (userId === targetUserId) return jsonError(c, 'Não é possível iniciar um chat contigo próprio')
+
+    const scopeId = directChatScopeId(userId, targetUserId)
+
+    const { data: existing } = await db
+      .from('chat_channels')
+      .select('*')
+      .eq('scope_type', 'direct')
+      .eq('scope_id', scopeId)
+      .maybeSingle()
+    if (existing) return c.json({ channel: existing })
+
+    const { data: channel, error } = await db.from('chat_channels').insert({
+      scope_type: 'direct',
+      scope_id: scopeId,
+      name: null,
+      is_private: true,
+      created_by: userId,
+    }).select().single()
+    if (error) throw error
+
+    await db.from('chat_channel_members').insert({ channel_id: channel.id, user_id: userId })
+    await db.from('chat_channel_members').insert({ channel_id: channel.id, user_id: targetUserId })
+
+    return c.json({ channel }, 201)
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not open direct chat')
   }
 })
 
