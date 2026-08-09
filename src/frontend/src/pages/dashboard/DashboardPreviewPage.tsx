@@ -5,6 +5,7 @@ import { RequireAuth } from '../../components/dashboard/RequireAuth'
 import { canAccessPage, NAV_GROUPS, NAV_FOOTER } from '../../config/dashboardNav'
 import { DashboardHome } from './DashboardHome'
 import { ClientsPage } from './ClientsPage'
+import { BuildingsPage } from './BuildingsPage'
 
 const ALL_PAGES = [...NAV_GROUPS.flatMap((g) => g.items), ...NAV_FOOTER]
 
@@ -37,6 +38,8 @@ function DashboardPreviewContent() {
         <DashboardHome onNavigate={setPage} />
       ) : page === 'clients' ? (
         <ClientsPage />
+      ) : page === 'buildings' ? (
+        <BuildingsPage />
       ) : (
         <div className="card p-6">
           <h1 className="text-xl font-bold mono mb-2">Preview do novo layout (Módulo 1 + 2)</h1>

@@ -5,6 +5,7 @@ export type Permission =
   | 'dashboard:view' | 'ots:view' | 'ots:create' | 'ots:edit' | 'ots:delete'
   | 'equipment:view' | 'equipment:create' | 'equipment:edit' | 'equipment:delete'
   | 'clients:view' | 'clients:create' | 'clients:edit' | 'clients:delete'
+  | 'buildings:view' | 'buildings:create' | 'buildings:edit' | 'buildings:delete'
   | 'technicians:view' | 'projects:view' | 'presets:view'
   | 'editor:view' | 'files:view' | 'ai:use' | 'calendar:view'
   | 'settings:view' | 'settings:edit' | 'reports:view' | 'quotes:approve'
@@ -112,6 +113,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create', 'ots:edit', 'ots:delete',
     'equipment:view', 'equipment:create', 'equipment:edit', 'equipment:delete',
     'clients:view', 'clients:create', 'clients:edit', 'clients:delete',
+    'buildings:view', 'buildings:create', 'buildings:edit', 'buildings:delete',
     'technicians:view', 'projects:view', 'presets:view',
     'editor:view', 'files:view', 'ai:use', 'calendar:view',
     'settings:view', 'settings:edit', 'reports:view', 'quotes:approve',
@@ -121,6 +123,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create', 'ots:edit', 'ots:delete',
     'equipment:view', 'equipment:create', 'equipment:edit', 'equipment:delete',
     'clients:view', 'clients:create', 'clients:edit', 'clients:delete',
+    'buildings:view', 'buildings:create', 'buildings:edit', 'buildings:delete',
     'technicians:view', 'projects:view', 'presets:view',
     'editor:view', 'files:view', 'ai:use', 'calendar:view',
     'settings:view', 'settings:edit', 'reports:view', 'quotes:approve',
@@ -130,6 +133,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create', 'ots:edit',
     'equipment:view', 'equipment:edit',
     'clients:view', 'clients:edit',
+    'buildings:view', 'buildings:edit',
     'technicians:view', 'projects:view', 'presets:view',
     'files:view', 'ai:use', 'calendar:view',
     'settings:view', 'reports:view', 'quotes:approve',
@@ -139,6 +143,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create',
     'equipment:view',
     'clients:view',
+    'buildings:view',
     'files:view', 'ai:use', 'calendar:view',
     'time:track',
   ],
@@ -146,12 +151,14 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create', 'ots:edit',
     'equipment:view', 'equipment:edit',
     'clients:view',
+    'buildings:view',
     'files:view', 'ai:use', 'calendar:view',
     'reports:view', 'time:track',
   ],
   financeiro: [
     'dashboard:view', 'ots:view',
     'clients:view',
+    'buildings:view',
     'reports:view', 'quotes:approve',
     'files:view',
   ],
@@ -159,6 +166,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'dashboard:view', 'ots:view', 'ots:create', 'ots:edit',
     'equipment:view', 'equipment:edit',
     'clients:view', 'clients:edit',
+    'buildings:view', 'buildings:edit',
     'technicians:view', 'projects:view',
     'files:view', 'ai:use', 'calendar:view',
     'settings:view', 'reports:view', 'time:track',
