@@ -3,6 +3,7 @@ import 'dotenv/config'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, createReadStream, statSync, unlinkSync } from 'node:fs'
 import { join, resolve, extname, basename } from 'node:path'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
+import { Readable } from 'node:stream'
 
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -720,6 +721,16 @@ function requireGestorOrHigher(c: Context): ScopedAuthResult {
   if (!['superadmin', 'admin', 'gestor'].includes(user.role)) {
     return { ok: false, status: 403, message: 'Acesso restrito a Gestor, Admin ou SuperAdmin.' }
   }
+  const empresaId = user.role === 'superadmin' ? null : (user.empresa_id ?? null)
+  return { ok: true, user, empresaId }
+}
+
+// Qualquer utilizador autenticado pode LER ficheiros — mas só vê os da sua
+// própria empresa (SuperAdmin vê tudo). Usado nas rotas de leitura de
+// Documentos/Pastas.
+function requireAuthScoped(c: Context): ScopedAuthResult {
+  const user = requireAuth(c)
+  if (!user) return { ok: false, status: 401, message: 'Autenticação necessária.' }
   const empresaId = user.role === 'superadmin' ? null : (user.empresa_id ?? null)
   return { ok: true, user, empresaId }
 }
@@ -1489,8 +1500,19 @@ app.delete('/api/documents/:id', async (c) => {
 
   try {
     const db = requireDb()
-    const { error } = await db.from('documents').delete().eq('id', c.req.param('id'))
+    const id = c.req.param('id')
+    const { data: existing, error: findErr } = await db.from('documents').select('empresa_id, storage_path').eq('id', id).maybeSingle()
+    if (findErr) throw findErr
+    if (!existing) return jsonError(c, 'Documento não encontrado.', 404)
+    const doc = existing as { empresa_id: string | null; storage_path: string | null }
+    if (auth.empresaId !== null && String(doc.empresa_id || '') !== String(auth.empresaId)) {
+      return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+    }
+    const { error } = await db.from('documents').delete().eq('id', id)
     if (error) throw error
+    if (doc.storage_path && existsSync(doc.storage_path)) {
+      try { unlinkSync(doc.storage_path) } catch { /* ignore */ }
+    }
     return c.json({ success: true })
   } catch (error) {
     return jsonError(c, error instanceof Error ? error.message : 'Could not delete document')
@@ -2239,15 +2261,64 @@ app.delete('/api/checklists/:id', async (c) => {
 })
 
 // ── Routes: Documents & Folders ────────────────────────────────────────────────
+// A aba "Ficheiros" da SPA consome estas rotas. Âmbito de visibilidade e
+// gestão: SuperAdmin vê/gere tudo; Admin e Gestor de uma empresa só veem e
+// gerem as pastas/documentos da sua própria empresa (e dos clientes dessa
+// empresa); outros perfis autenticados (técnico, engenheiro, financeiro,
+// cliente) só LEEM os ficheiros da sua própria empresa — a gestão
+// (criar/apagar/mover pastas e ficheiros) fica restrita a Gestor/Admin/
+// SuperAdmin, tal como as restantes rotas de escrita deste módulo.
+
+const DOCUMENT_TYPES = ['manual', 'garantia', 'relatorio', 'contrato', 'fatura', 'certificado', 'foto', 'planta'] as const
+type DocumentRow = { id: string; empresa_id: string | null; client_id: string | null; folder_id: string | null; storage_path?: string | null }
+type FolderRow = { id: string; empresa_id: string | null; client_id: string | null; parent_id: string | null }
+
+function scopeDenied(auth: ScopedAuthResult & { ok: true }, targetEmpresaId: string | null) {
+  return auth.empresaId !== null && String(targetEmpresaId || '') !== String(auth.empresaId)
+}
+
+// Resolve a empresa/cliente-alvo de uma pasta/documento a criar, a partir de
+// clientId, empresaId ou parentId (nesta ordem de prioridade), e valida que
+// tudo pertence à mesma empresa.
+async function resolveTargetScope(
+  db: DbClient,
+  opts: { clientId?: string | null; empresaId?: string | null; parentId?: string | null }
+): Promise<{ empresaId: string | null; clientId: string | null } | null> {
+  if (opts.clientId) {
+    const { data } = await db.from('clients').select('empresa_id').eq('id', opts.clientId).maybeSingle() as { data: { empresa_id: string | null } | null }
+    if (!data) return null
+    return { empresaId: data.empresa_id, clientId: opts.clientId }
+  }
+  if (opts.parentId) {
+    const { data } = await db.from('folders').select('empresa_id, client_id').eq('id', opts.parentId).maybeSingle() as { data: { empresa_id: string | null; client_id: string | null } | null }
+    if (!data) return null
+    return { empresaId: data.empresa_id, clientId: data.client_id }
+  }
+  if (opts.empresaId) {
+    const { data } = await db.from('empresas').select('id').eq('id', opts.empresaId).maybeSingle()
+    if (!data) return null
+    return { empresaId: opts.empresaId, clientId: null }
+  }
+  return null
+}
 
 app.get('/api/documents', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
   try {
     const db = requireDb()
     const entityType = c.req.query('entityType')
     const entityId = c.req.query('entityId')
+    const clientId = c.req.query('clientId')
+    const folderId = c.req.query('folderId')
+    const queryEmpresaId = c.req.query('empresaId')
     let query = db.from('documents').select('*').order('uploaded_at', { ascending: false })
     if (entityType) query = query.eq('entity_type', entityType)
     if (entityId) query = query.eq('entity_id', entityId)
+    if (clientId) query = query.eq('client_id', clientId)
+    if (folderId) query = query.eq('folder_id', folderId)
+    if (auth.empresaId !== null) query = query.eq('empresa_id', auth.empresaId)
+    else if (queryEmpresaId) query = query.eq('empresa_id', queryEmpresaId)
     const { data, error } = await query
     if (error) throw error
     return c.json({ documents: data || [] })
@@ -2256,10 +2327,165 @@ app.get('/api/documents', async (c) => {
   }
 })
 
-app.get('/api/folders', async (c) => {
+app.post('/api/documents/upload', async (c) => {
+  const auth = requireGestorOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
   try {
     const db = requireDb()
-    const { data, error } = await db.from('folders').select('*').order('name', { ascending: true })
+    const formData = await c.req.formData()
+    const files = formData.getAll('files').filter(Boolean) as File[]
+    const singleFile = formData.get('file') as File | null
+    const allFiles = singleFile ? [singleFile, ...files] : files
+    if (allFiles.length === 0) {
+      return jsonError(c, 'Nenhum ficheiro recebido. Envie via multipart/form-data com o campo "file" ou "files".')
+    }
+    const folderId = (formData.get('folderId') as string | null) || null
+    const clientId = (formData.get('clientId') as string | null) || null
+    const empresaIdField = (formData.get('empresaId') as string | null) || null
+    const docTypeField = (formData.get('type') as string | null) || 'manual'
+    if (!DOCUMENT_TYPES.includes(docTypeField as typeof DOCUMENT_TYPES[number])) {
+      return jsonError(c, 'type inválido. Valores aceites: ' + DOCUMENT_TYPES.join(', '), 400)
+    }
+
+    const scope = await resolveTargetScope(db, { clientId, empresaId: empresaIdField, parentId: folderId })
+    if (!scope) return jsonError(c, 'Indique clientId, empresaId ou folderId válidos para associar o(s) ficheiro(s).', 400)
+    if (scopeDenied(auth, scope.empresaId)) return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+
+    const saved: Record<string, unknown>[] = []
+    for (const file of allFiles) {
+      if (!file || typeof file === 'string') continue
+      const fileSize = file.size
+      if (fileSize > MAX_FILE_SIZE) return jsonError(c, `Ficheiro "${file.name}" excede o tamanho máximo de 50 MB.`)
+      const mimeType = file.type || 'application/octet-stream'
+      if (!allowedMimeTypes.has(mimeType)) return jsonError(c, `Tipo de ficheiro não permitido: ${mimeType}`)
+
+      const ext = extname(file.name) || ''
+      const filename = `${randomUUID()}${ext}`
+      const storagePath = join(uploadsDir, filename)
+      const arrayBuffer = await file.arrayBuffer()
+      writeFileSync(storagePath, Buffer.from(arrayBuffer))
+
+      const entityType = scope.clientId ? 'client' : 'empresa'
+      const entityId = scope.clientId || scope.empresaId
+      const { data, error } = await db.from('documents').insert({
+        name: file.name,
+        type: docTypeField,
+        folder_id: folderId,
+        entity_type: entityType,
+        entity_id: entityId,
+        empresa_id: scope.empresaId,
+        client_id: scope.clientId,
+        uploaded_by: auth.user.id,
+        size_kb: Math.max(1, Math.round(fileSize / 1024)),
+        storage_path: storagePath,
+        mime_type: mimeType,
+        original_name: file.name,
+      }).select().single()
+
+      if (error) {
+        if (existsSync(storagePath)) unlinkSync(storagePath)
+        throw error
+      }
+      const row = data as Record<string, unknown>
+      saved.push({ ...row, downloadUrl: `/api/documents/${row.id}/download` })
+    }
+    return c.json({ documents: saved }, 201)
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not upload document')
+  }
+})
+
+app.get('/api/documents/:id/download', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const { data, error } = await db.from('documents').select('*').eq('id', c.req.param('id')).maybeSingle()
+    if (error) throw error
+    if (!data) return jsonError(c, 'Documento não encontrado.', 404)
+    const row = data as DocumentRow
+    if (scopeDenied(auth, row.empresa_id)) return jsonError(c, 'Sem acesso a este documento.', 403)
+
+    if (row.storage_path) {
+      if (!existsSync(row.storage_path)) return jsonError(c, 'Ficheiro não encontrado em disco.', 404)
+      const stat = statSync(row.storage_path)
+      const docRow = data as Record<string, unknown>
+      const mimeType = (docRow.mime_type as string) || 'application/octet-stream'
+      const originalName = (docRow.original_name as string) || (docRow.name as string)
+      const webStream = Readable.toWeb(createReadStream(row.storage_path)) as ReadableStream
+      return new Response(webStream, {
+        headers: {
+          'Content-Type': mimeType,
+          'Content-Length': String(stat.size),
+          'Content-Disposition': `attachment; filename="${encodeURIComponent(originalName)}"`,
+          'Cache-Control': 'private, max-age=3600',
+        },
+      })
+    }
+    const url = (data as Record<string, unknown>).url as string | undefined
+    if (url) return c.redirect(url, 302)
+    return jsonError(c, 'Este documento não tem ficheiro nem URL associados.', 404)
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not download document')
+  }
+})
+
+app.patch('/api/documents/:id', async (c) => {
+  const auth = requireGestorOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const id = c.req.param('id')
+    const { data: existing, error: findErr } = await db.from('documents').select('*').eq('id', id).maybeSingle()
+    if (findErr) throw findErr
+    if (!existing) return jsonError(c, 'Documento não encontrado.', 404)
+    const doc = existing as DocumentRow
+    if (scopeDenied(auth, doc.empresa_id)) return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+
+    const body = await c.req.json() as { name?: string; folderId?: string | null; type?: string }
+    const update: Record<string, unknown> = {}
+    if (typeof body.name === 'string' && body.name.trim()) update.name = body.name.trim()
+    if (body.type) {
+      if (!DOCUMENT_TYPES.includes(body.type as typeof DOCUMENT_TYPES[number])) {
+        return jsonError(c, 'type inválido. Valores aceites: ' + DOCUMENT_TYPES.join(', '), 400)
+      }
+      update.type = body.type
+    }
+    if (body.folderId !== undefined) {
+      if (body.folderId) {
+        const { data: folder } = await db.from('folders').select('empresa_id, client_id').eq('id', body.folderId).maybeSingle() as { data: FolderRow | null }
+        if (!folder) return jsonError(c, 'Pasta de destino não encontrada.', 404)
+        if (String(folder.empresa_id || '') !== String(doc.empresa_id || '')) {
+          return jsonError(c, 'A pasta de destino tem de pertencer à mesma empresa do documento.', 400)
+        }
+      }
+      update.folder_id = body.folderId
+    }
+    if (Object.keys(update).length === 0) return jsonError(c, 'Nada para atualizar.', 400)
+
+    const { data, error } = await db.from('documents').update(update).eq('id', id).select().single()
+    if (error) throw error
+    return c.json({ document: data })
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not update document')
+  }
+})
+
+app.get('/api/folders', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const clientId = c.req.query('clientId')
+    const parentId = c.req.query('parentId')
+    const queryEmpresaId = c.req.query('empresaId')
+    let query = db.from('folders').select('*').order('name', { ascending: true })
+    if (clientId) query = query.eq('client_id', clientId)
+    if (parentId === 'root' || parentId === '') query = query.is('parent_id', null)
+    else if (parentId) query = query.eq('parent_id', parentId)
+    if (auth.empresaId !== null) query = query.eq('empresa_id', auth.empresaId)
+    else if (queryEmpresaId) query = query.eq('empresa_id', queryEmpresaId)
+    const { data, error } = await query
     if (error) throw error
     return c.json({ folders: data || [] })
   } catch (error) {
@@ -2267,17 +2493,114 @@ app.get('/api/folders', async (c) => {
   }
 })
 
+app.post('/api/folders', async (c) => {
+  const auth = requireGestorOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const body = await c.req.json() as { name?: string; parentId?: string; empresaId?: string; clientId?: string; folderType?: string }
+    if (!body.name?.trim()) return jsonError(c, 'name é obrigatório', 400)
+
+    const scope = await resolveTargetScope(db, { clientId: body.clientId, empresaId: body.empresaId, parentId: body.parentId })
+    if (!scope) return jsonError(c, 'Indique clientId, empresaId ou parentId válidos.', 400)
+    if (scopeDenied(auth, scope.empresaId)) return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+
+    const { data, error } = await db.from('folders').insert({
+      name: body.name.trim(),
+      parent_id: body.parentId || null,
+      empresa_id: scope.empresaId,
+      client_id: body.clientId || scope.clientId || null,
+      folder_type: body.folderType || 'generic',
+      owner_id: auth.user.id,
+    }).select().single()
+    if (error) throw error
+    return c.json({ folder: data }, 201)
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not create folder')
+  }
+})
+
+app.patch('/api/folders/:id', async (c) => {
+  const auth = requireGestorOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const id = c.req.param('id')
+    const { data: existing, error: findErr } = await db.from('folders').select('*').eq('id', id).maybeSingle()
+    if (findErr) throw findErr
+    if (!existing) return jsonError(c, 'Pasta não encontrada.', 404)
+    const folder = existing as FolderRow
+    if (scopeDenied(auth, folder.empresa_id)) return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+
+    const body = await c.req.json() as { name?: string; parentId?: string | null }
+    const update: Record<string, unknown> = {}
+    if (typeof body.name === 'string' && body.name.trim()) update.name = body.name.trim()
+    if (body.parentId !== undefined) {
+      if (body.parentId === id) return jsonError(c, 'Uma pasta não pode ser movida para dentro de si própria.', 400)
+      if (body.parentId) {
+        const { data: parent } = await db.from('folders').select('empresa_id').eq('id', body.parentId).maybeSingle() as { data: { empresa_id: string | null } | null }
+        if (!parent) return jsonError(c, 'Pasta de destino não encontrada.', 404)
+        if (String(parent.empresa_id || '') !== String(folder.empresa_id || '')) {
+          return jsonError(c, 'A pasta de destino tem de pertencer à mesma empresa.', 400)
+        }
+      }
+      update.parent_id = body.parentId
+    }
+    if (Object.keys(update).length === 0) return jsonError(c, 'Nada para atualizar.', 400)
+
+    const { data, error } = await db.from('folders').update(update).eq('id', id).select().single()
+    if (error) throw error
+    return c.json({ folder: data })
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not update folder')
+  }
+})
+
+app.delete('/api/folders/:id', async (c) => {
+  const auth = requireGestorOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  try {
+    const db = requireDb()
+    const id = c.req.param('id')
+    const { data: existing, error: findErr } = await db.from('folders').select('*').eq('id', id).maybeSingle()
+    if (findErr) throw findErr
+    if (!existing) return jsonError(c, 'Pasta não encontrada.', 404)
+    const folder = existing as FolderRow
+    if (scopeDenied(auth, folder.empresa_id)) return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+
+    const [subfoldersRes, documentsRes] = await Promise.all([
+      db.from('folders').select('id').eq('parent_id', id),
+      db.from('documents').select('id').eq('folder_id', id),
+    ])
+    const subfolderRows = (subfoldersRes.data || []) as unknown[]
+    const documentRows = (documentsRes.data || []) as unknown[]
+    if (subfolderRows.length > 0 || documentRows.length > 0) {
+      return jsonError(c, 'A pasta não está vazia. Mova ou apague o conteúdo primeiro.', 400)
+    }
+
+    const { error } = await db.from('folders').delete().eq('id', id)
+    if (error) throw error
+    return c.json({ success: true })
+  } catch (error) {
+    return jsonError(c, error instanceof Error ? error.message : 'Could not delete folder')
+  }
+})
+
 app.get('/api/folders/:id/documents', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
   try {
     const db = requireDb()
     const id = c.req.param('id')
     const [folderRes, subfoldersRes, documentsRes] = await Promise.all([
       db.from('folders').select('*').eq('id', id).maybeSingle(),
-      db.from('folders').select('id, name, folder_type').eq('parent_id', id).order('name', { ascending: true }),
+      db.from('folders').select('id, name, folder_type, empresa_id, client_id').eq('parent_id', id).order('name', { ascending: true }),
       db.from('documents').select('*').eq('folder_id', id).order('uploaded_at', { ascending: false }),
     ])
     if (folderRes.error) throw folderRes.error
     if (!folderRes.data) return jsonError(c, 'Pasta não encontrada.', 404)
+    const folder = folderRes.data as FolderRow
+    if (scopeDenied(auth, folder.empresa_id)) return jsonError(c, 'Sem acesso a esta pasta.', 403)
     if (subfoldersRes.error) throw subfoldersRes.error
     if (documentsRes.error) throw documentsRes.error
     return c.json({
@@ -3030,9 +3353,15 @@ app.get('/api/empresas/:id/clients', async (c) => {
 })
 
 app.get('/api/empresas/:id/folders', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  const empresaId = c.req.param('id')
+  if (auth.empresaId !== null && auth.empresaId !== empresaId) {
+    return jsonError(c, 'Só pode consultar ficheiros da sua própria empresa.', 403)
+  }
   try {
     const db = requireDb()
-    const { data, error } = await db.rpc('get_empresa_folder_tree', { p_empresa_id: c.req.param('id') })
+    const { data, error } = await db.rpc('get_empresa_folder_tree', { p_empresa_id: empresaId })
     if (error) throw error
     return c.json({ folders: data || [] })
   } catch (error) {
@@ -3041,11 +3370,17 @@ app.get('/api/empresas/:id/folders', async (c) => {
 })
 
 app.get('/api/empresas/:id/documents', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  const empresaId = c.req.param('id')
+  if (auth.empresaId !== null && auth.empresaId !== empresaId) {
+    return jsonError(c, 'Só pode consultar ficheiros da sua própria empresa.', 403)
+  }
   try {
     const db = requireDb()
     const { data, error } = await db.from('documents')
       .select('*')
-      .eq('empresa_id', c.req.param('id'))
+      .eq('empresa_id', empresaId)
       .order('uploaded_at', { ascending: false })
     if (error) throw error
     return c.json({ documents: data || [] })
@@ -3057,6 +3392,10 @@ app.get('/api/empresas/:id/documents', async (c) => {
 app.post('/api/empresas/:id/folders', async (c) => {
   const auth = requireGestorOrHigher(c)
   if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  const empresaId = c.req.param('id')
+  if (auth.empresaId !== null && auth.empresaId !== empresaId) {
+    return jsonError(c, 'Só pode gerir ficheiros da sua própria empresa.', 403)
+  }
 
   try {
     const db = requireDb()
@@ -3066,7 +3405,7 @@ app.post('/api/empresas/:id/folders', async (c) => {
     const { data, error } = await db.from('folders').insert({
       name: body.name.trim(),
       parent_id: body.parentId ?? null,
-      empresa_id: c.req.param('id'),
+      empresa_id: empresaId,
       folder_type: body.folderType ?? 'generic',
       owner_id: auth.user.id,
     }).select().single()
@@ -3080,10 +3419,15 @@ app.post('/api/empresas/:id/folders', async (c) => {
 // ── Routes: Clients — scoped to empresa ───────────────────────────────────────
 
 app.get('/api/clients/:id/folders', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
   try {
     const db = requireDb()
     const { data: client } = await db.from('clients').select('empresa_id').eq('id', c.req.param('id')).maybeSingle() as { data: { empresa_id: string | null } | null }
     if (!client) return jsonError(c, 'Cliente não encontrado.', 404)
+    if (auth.empresaId !== null && auth.empresaId !== client.empresa_id) {
+      return jsonError(c, 'Só pode consultar ficheiros da sua própria empresa.', 403)
+    }
 
     const { data, error } = await db.from('folders')
       .select('*')
@@ -3097,8 +3441,16 @@ app.get('/api/clients/:id/folders', async (c) => {
 })
 
 app.get('/api/clients/:id/documents', async (c) => {
+  const auth = requireAuthScoped(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
   try {
     const db = requireDb()
+    const { data: client } = await db.from('clients').select('empresa_id').eq('id', c.req.param('id')).maybeSingle() as { data: { empresa_id: string | null } | null }
+    if (!client) return jsonError(c, 'Cliente não encontrado.', 404)
+    if (auth.empresaId !== null && auth.empresaId !== client.empresa_id) {
+      return jsonError(c, 'Só pode consultar ficheiros da sua própria empresa.', 403)
+    }
+
     const { data, error } = await db.from('documents')
       .select('*')
       .eq('client_id', c.req.param('id'))
@@ -3822,13 +4174,8 @@ app.get('/api/attachments/:id/download', async (c) => {
     const mimeType = (row.mime_type as string) || 'application/octet-stream'
     const originalName = row.original_name as string
 
-    c.header('Content-Type', mimeType)
-    c.header('Content-Length', String(stat.size))
-    c.header('Content-Disposition', `attachment; filename="${encodeURIComponent(originalName)}"`)
-    c.header('Cache-Control', 'private, max-age=3600')
-
-    const stream = createReadStream(storagePath)
-    return new Response(stream as unknown as ReadableStream, {
+    const webStream = Readable.toWeb(createReadStream(storagePath)) as ReadableStream
+    return new Response(webStream, {
       headers: {
         'Content-Type': mimeType,
         'Content-Length': String(stat.size),
