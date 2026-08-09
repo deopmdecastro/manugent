@@ -33,7 +33,7 @@ function DashboardPreviewContent() {
   return (
     <DashboardLayout currentPage={page} onNavigate={setPage}>
       {page === 'dashboard' ? (
-        <DashboardHome />
+        <DashboardHome onNavigate={setPage} />
       ) : (
         <div className="card p-6">
           <h1 className="text-xl font-bold mono mb-2">Preview do novo layout (Módulo 1 + 2)</h1>

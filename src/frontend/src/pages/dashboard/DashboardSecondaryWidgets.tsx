@@ -396,6 +396,48 @@ export function ContractsDashboard() {
   )
 }
 
+// ── Base de Conhecimento (preview) ──
+
+interface KnowledgeArticleRaw {
+  id: string
+  title: string | null
+  category: { name: string | null } | null
+}
+
+export function KnowledgePreview() {
+  const [articles, setArticles] = useState<KnowledgeArticleRaw[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    apiClient<{ articles: KnowledgeArticleRaw[] }>('/api/knowledge', { headers: authHeaders() })
+      .then((data) => {
+        if (!cancelled) setArticles(data.articles || [])
+      })
+      .catch(() => {
+        if (!cancelled) setArticles([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (articles === null) return <div className="dashboard-empty">A carregar…</div>
+  if (!articles.length) return <div className="dashboard-empty">Ainda não existem artigos técnicos publicados.</div>
+
+  const recent = articles.slice(-3).reverse()
+  return (
+    <div className="dashboard-knowledge-list">
+      {recent.map((article) => (
+        <div className="dashboard-knowledge-pill" key={article.id}>
+          <div className="dashboard-knowledge-pill__title">{article.title || 'Artigo técnico'}</div>
+          <div className="dashboard-knowledge-pill__meta">{article.category?.name || 'Base de conhecimento'}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+
 // ── Comercial: Faturação ──
 
 const DEFAULT_BILLING_DOCS = [

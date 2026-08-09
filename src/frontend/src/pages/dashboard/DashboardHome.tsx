@@ -12,6 +12,7 @@ import {
   PurchaseDashboard,
   ContractsDashboard,
   BillingDashboard,
+  KnowledgePreview,
 } from './DashboardSecondaryWidgets'
 
 interface DashboardStats {
@@ -36,6 +37,29 @@ export interface WorkOrderSummary {
   createdAt: string | null
   equipmentId: string | null
   equipmentName: string | null
+  title: string | null
+}
+
+export function getPriorityBadgeClass(p: string | null): string {
+  return ({ Urgente: 'badge-red', Alta: 'badge-yellow', Média: 'badge-blue', Baixa: 'badge-green' } as Record<string, string>)[p || ''] || 'badge-gray'
+}
+
+export function getStatusBadgeClass(s: string | null): string {
+  return (
+    ({
+      Aberta: 'badge-yellow',
+      Agendada: 'badge-purple',
+      'Em Curso': 'badge-blue',
+      Pausada: 'badge-yellow',
+      'Aguarda Material': 'badge-gray',
+      'Aguarda Cliente': 'badge-gray',
+      'Em andamento': 'badge-blue',
+      'Em espera': 'badge-gray',
+      Concluída: 'badge-green',
+      Cancelada: 'badge-gray',
+      Aberto: 'badge-yellow',
+    } as Record<string, string>)[s || ''] || 'badge-gray'
+  )
 }
 
 function getOTHours(o: WorkOrderSummary): number {
@@ -113,7 +137,7 @@ function formatDatePt(date: Date): string {
   return new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' }).format(date)
 }
 
-export function DashboardHome() {
+export function DashboardHome({ onNavigate }: { onNavigate: (page: string) => void }) {
   const { user } = useAuth()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [kpis, setKpis] = useState<ExecutiveKpis | null>(null)
@@ -143,6 +167,8 @@ export function DashboardHome() {
       cancelled = true
     }
   }, [])
+
+  const recentOts = ots.slice(-5).reverse()
 
   const firstName = user?.name ? user.name.trim().split(/\s+/)[0] : 'Admin'
   const roleLabel = user?.role ? user.role : ''
@@ -423,13 +449,119 @@ export function DashboardHome() {
         </div>
       </div>
 
+      <div className="grid md:grid-cols-2 gap-6 mb-6">
+        <div className="card p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <i className="fas fa-bolt text-purple-400" />
+            <h3 className="font-semibold mono">Atividade recente</h3>
+          </div>
+          <div id="dash-activity">
+            {ots.length === 0 ? (
+              <div className="dashboard-empty">Nenhuma atividade recente.</div>
+            ) : (
+              recentOts.map((o, idx) => {
+                const tones = ['', ' dashboard-activity-row__icon--blue', ' dashboard-activity-row__icon--green', ' dashboard-activity-row__icon--amber']
+                return (
+                  <a
+                    key={o.id}
+                    className="dashboard-activity-row"
+                    href={`/app/?page=ots`}
+                    title="Abre a lista de OTs no dashboard legado — o detalhe da OT ainda não foi migrado"
+                  >
+                    <span className="dashboard-activity-row__left">
+                      <span className={`dashboard-activity-row__icon${tones[idx % tones.length]}`}>
+                        <i className="fas fa-wrench" />
+                      </span>
+                      <span className="dashboard-activity-row__body">
+                        <span className="dashboard-activity-row__title">{o.title || 'OT sem título'}</span>
+                        <span className="dashboard-activity-row__meta">
+                          {o.status || 'Sem estado'} · {o.type || 'Operacional'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="dashboard-activity-row__value mono">{Math.max(1, Math.round(getOTHours(o)))}h</span>
+                  </a>
+                )
+              })
+            )}
+          </div>
+        </div>
+        <div className="card p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <i className="fas fa-book text-blue-400" />
+            <h3 className="font-semibold mono">Base de conhecimento</h3>
+          </div>
+          <div id="dash-knowledge">
+            <KnowledgePreview />
+          </div>
+        </div>
+      </div>
+
+      <div className="card p-5 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold">OTs Recentes</h3>
+          <button className="btn-ghost text-sm" disabled title="Disponível quando o módulo de OTs for migrado">
+            Ver todas <i className="fas fa-arrow-right" />
+          </button>
+        </div>
+        <div id="dash-ots-list">
+          {ots.length === 0 ? (
+            <div className="dashboard-empty">Nenhuma OT criada ainda.</div>
+          ) : (
+            recentOts.map((o) => (
+              <a
+                key={o.id}
+                className="dashboard-ot-row"
+                href="/app/?page=ots"
+                title="Abre a lista de OTs no dashboard legado — o detalhe da OT ainda não foi migrado"
+              >
+                <span className="dashboard-ot-row__left">
+                  <span className="dashboard-ot-row__body">
+                    <span className="dashboard-ot-row__title">{o.title || 'OT sem título'}</span>
+                    <span className="dashboard-ot-row__meta mono">
+                      {o.id || '—'} · {o.equipmentName || 'Sem equipamento'}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className={`badge ${getPriorityBadgeClass(o.priority)}`}>{o.priority || 'Normal'}</span>
+                  <span className={`badge ${getStatusBadgeClass(o.status)}`}>{o.status || 'Aberta'}</span>
+                </span>
+              </a>
+            ))
+          )}
+        </div>
+      </div>
+
       <div className="card p-5">
-        <p className="text-sm opacity-50">
-          A atividade recente, base de conhecimento, OTs recentes e ações rápidas seguem no Módulo 3d,
-          conforme o <code>MIGRATION_PLAN.md</code>. Os botões "Pedido" e "Gerar" acima ficam desativados
-          até os módulos de Compras/Faturação serem migrados — não removem funcionalidade, só ainda não a
-          disponibilizam aqui.
-        </p>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold">Ações rápidas</h3>
+          <span className="badge badge-purple text-xs">
+            <i className="fas fa-bolt" /> Atalhos
+          </span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <a className="card p-4 text-center quick-action" href="/app/?page=ots" title="Abre a criação de OT no dashboard legado (modal ainda não migrado)">
+            <i className="fas fa-plus-circle text-purple-400 text-xl mb-2 block" />
+            <div className="text-sm font-semibold">Nova OT</div>
+            <div className="text-xs text-slate-500 mt-1">Criar ordem</div>
+          </a>
+          <a className="card p-4 text-center quick-action" href="/app/?page=equipment" title="Abre o registo de equipamento no dashboard legado (modal ainda não migrado)">
+            <i className="fas fa-microchip text-blue-400 text-xl mb-2 block" />
+            <div className="text-sm font-semibold">Novo Equipamento</div>
+            <div className="text-xs text-slate-500 mt-1">Registar ativo</div>
+          </a>
+          <button className="card p-4 text-center quick-action" onClick={() => onNavigate('ai-assistant')}>
+            <i className="fas fa-robot text-green-400 text-xl mb-2 block" />
+            <div className="text-sm font-semibold">Assistente IA</div>
+            <div className="text-xs text-slate-500 mt-1">Diagnóstico</div>
+          </button>
+          <a className="card p-4 text-center quick-action" href="/app/?page=knowledge" title="Abre a base de conhecimento no dashboard legado (modal ainda não migrado)">
+            <i className="fas fa-book-open text-yellow-400 text-xl mb-2 block" />
+            <div className="text-sm font-semibold">Novo Artigo</div>
+            <div className="text-xs text-slate-500 mt-1">Base de conhecimento</div>
+          </a>
+        </div>
       </div>
     </>
   )
