@@ -2,6 +2,17 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../hooks/useAuth'
 import { apiClient } from '../../services/apiClient'
 import { authHeaders } from '../../hooks/useAuth'
+import { formatCurrency } from '../../utils/dashboardFormat'
+import {
+  CriticalEquipmentRanking,
+  ClientProfitability,
+  ApprovalWorkflows,
+  SmartNotifications,
+  StockDashboard,
+  PurchaseDashboard,
+  ContractsDashboard,
+  BillingDashboard,
+} from './DashboardSecondaryWidgets'
 
 interface DashboardStats {
   workOrders: { open: number; inProgress: number; urgent: number; completed: number; total: number }
@@ -16,13 +27,15 @@ interface DashboardStats {
 // replicate exactly that fallback here, so the compact KPIs below are the same
 // approximation the legacy dashboard already shows for OTs without logged time/materials.
 // A future pass can fetch real time-log/material totals per OT if more precision is needed.
-interface WorkOrderSummary {
+export interface WorkOrderSummary {
   id: string
   status: string | null
   priority: string | null
   type: string | null
   origin: string | null
   createdAt: string | null
+  equipmentId: string | null
+  equipmentName: string | null
 }
 
 function getOTHours(o: WorkOrderSummary): number {
@@ -36,10 +49,6 @@ function getOTCost(o: WorkOrderSummary): number {
 
 function isFailureType(o: WorkOrderSummary): boolean {
   return (o.type ? ['Corretiva', 'Avaria', 'Emergência'].includes(o.type) : false) || o.origin === 'request'
-}
-
-function formatCurrency(value: number): string {
-  return '€' + Math.round(value || 0).toLocaleString('pt-PT')
 }
 
 interface ExecutiveKpis {
@@ -108,6 +117,7 @@ export function DashboardHome() {
   const { user } = useAuth()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [kpis, setKpis] = useState<ExecutiveKpis | null>(null)
+  const [ots, setOts] = useState<WorkOrderSummary[]>([])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -121,10 +131,13 @@ export function DashboardHome() {
       })
     apiClient<{ workOrders: WorkOrderSummary[] }>('/api/work-orders', { headers: authHeaders() })
       .then((data) => {
-        if (!cancelled) setKpis(computeExecutiveKpis(data.workOrders || []))
+        if (cancelled) return
+        const list = data.workOrders || []
+        setOts(list)
+        setKpis(computeExecutiveKpis(list))
       })
       .catch(() => {
-        /* KPIs compactos ficam a 0 se as OTs não carregarem; o erro principal já é mostrado acima */
+        /* KPIs compactos e widgets dependentes de OTs ficam vazios; o erro principal já é mostrado acima */
       })
     return () => {
       cancelled = true
@@ -338,22 +351,84 @@ export function DashboardHome() {
         <div className="card p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold mono">Equipamentos Críticos</h3>
+            <i className="fas fa-triangle-exclamation text-yellow-400" />
           </div>
-          <div className="dashboard-empty">Módulo 3c — por migrar.</div>
+          <div id="critical-equipment-ranking" className="space-y-2">
+            <CriticalEquipmentRanking ots={ots} />
+          </div>
         </div>
         <div className="card p-5">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold mono">Rentabilidade por Cliente</h3>
+            <h3 className="font-semibold mono">Rentabilidade</h3>
+            <i className="fas fa-chart-line text-green-400" />
           </div>
-          <div className="dashboard-empty">Módulo 3c — por migrar.</div>
+          <div id="client-profitability" className="space-y-2">
+            <ClientProfitability otsCount={ots.length} />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6 mb-6">
+        <div className="card p-5">
+          <h3 className="font-semibold mono mb-4">Workflow de Aprovação</h3>
+          <div id="approval-workflows" className="space-y-3">
+            <ApprovalWorkflows />
+          </div>
+        </div>
+        <div className="card p-5">
+          <h3 className="font-semibold mono mb-4">Notificações Inteligentes</h3>
+          <div id="smart-notifications" className="space-y-2">
+            <SmartNotifications />
+          </div>
+        </div>
+        <div className="card p-5">
+          <h3 className="font-semibold mono mb-4">Stock Premium</h3>
+          <div id="stock-dashboard" className="space-y-2">
+            <StockDashboard />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6 mb-6">
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Compras e Fornecedores</h3>
+            <button className="btn-ghost text-xs" disabled title="Disponível quando o módulo de Compras for migrado">
+              <i className="fas fa-plus" /> Pedido
+            </button>
+          </div>
+          <div id="purchase-dashboard" className="space-y-2">
+            <PurchaseDashboard />
+          </div>
+        </div>
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Contratos de Manutenção</h3>
+            <span className="badge badge-green">SLA</span>
+          </div>
+          <div id="contracts-dashboard" className="space-y-2">
+            <ContractsDashboard />
+          </div>
+        </div>
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Faturação</h3>
+            <button className="btn-ghost text-xs" disabled title="Disponível quando o módulo de Faturação for migrado">
+              <i className="fas fa-file-invoice" /> Gerar
+            </button>
+          </div>
+          <div id="billing-dashboard" className="space-y-2">
+            <BillingDashboard />
+          </div>
         </div>
       </div>
 
       <div className="card p-5">
         <p className="text-sm opacity-50">
-          Os widgets secundários (equipamentos críticos, rentabilidade, automação, stock, compras,
-          contratos, faturação) e a atividade recente seguem nos próximos módulos (3c/3d), conforme o{' '}
-          <code>MIGRATION_PLAN.md</code>.
+          A atividade recente, base de conhecimento, OTs recentes e ações rápidas seguem no Módulo 3d,
+          conforme o <code>MIGRATION_PLAN.md</code>. Os botões "Pedido" e "Gerar" acima ficam desativados
+          até os módulos de Compras/Faturação serem migrados — não removem funcionalidade, só ainda não a
+          disponibilizam aqui.
         </p>
       </div>
     </>
