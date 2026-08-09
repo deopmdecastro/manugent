@@ -4262,54 +4262,87 @@
         <div class="flex items-center justify-between mb-6 page-header">
           <div>
             <h1 class="mono">Ficheiros</h1>
-            <p>Documentos, links, vídeos, imagens, esquemas e credenciais partilhados</p>
+            <p>Documentos organizados por empresa e cliente — contratos, faturas, equipamentos, manutenções e mais</p>
           </div>
-          <div class="flex gap-2">
-            <button class="btn-secondary" onclick="openNewFolderModal()"><i class="fas fa-folder-plus"></i> Nova Pasta</button>
-            <button class="btn-primary" onclick="openNewFileModal()"><i class="fas fa-plus"></i> Novo Ficheiro</button>
+          <div class="flex gap-2 items-center">
+            <select id="files-empresa-select" class="input-field" style="width:auto;display:none" onchange="switchFileLibraryEmpresa(this.value)"></select>
+            <button class="btn-secondary" onclick="openLibraryFolderModal()"><i class="fas fa-folder-plus"></i> Nova Pasta</button>
+            <button class="btn-primary" onclick="openLibraryUploadModal()"><i class="fas fa-upload"></i> Enviar Ficheiro</button>
           </div>
-        </div>
-        <div class="grid md:grid-cols-4 gap-4 mb-5">
-          <div class="metric-card"><div class="text-xs text-slate-500 uppercase">Total</div><div class="text-2xl font-bold mono mt-2" id="files-metric-total">0</div></div>
-          <div class="metric-card"><div class="text-xs text-slate-500 uppercase">Restritos</div><div class="text-2xl font-bold mono mt-2" id="files-metric-restricted">0</div></div>
-          <div class="metric-card"><div class="text-xs text-slate-500 uppercase">Com versões</div><div class="text-2xl font-bold mono mt-2" id="files-metric-versions">0</div></div>
-          <div class="metric-card"><div class="text-xs text-slate-500 uppercase">Associados</div><div class="text-2xl font-bold mono mt-2" id="files-metric-linked">0</div></div>
         </div>
         <div class="grid lg:grid-cols-[280px_1fr] gap-5">
           <div class="card p-4">
-            <div class="flex items-center justify-between mb-3">
-              <h3 class="font-semibold text-sm">Pastas</h3>
-              <button class="btn-ghost text-xs" onclick="openNewFolderModal()"><i class="fas fa-plus"></i></button>
-            </div>
-            <div id="files-folder-tree" class="space-y-1"></div>
+            <h3 class="font-semibold text-sm mb-3">Pastas</h3>
+            <div id="files-library-tree" class="space-y-0.5"></div>
           </div>
           <div>
-            <div class="files-toolbar">
-              <div class="search-bar">
-                <i class="fas fa-search text-slate-500 text-sm"></i>
-                <input type="text" id="files-search" placeholder="Pesquisar ficheiros..." onkeyup="renderFiles()">
-              </div>
-              <select id="files-type-filter" class="input-field" onchange="renderFiles()" style="width:auto">
-                <option value="">Todos os tipos</option>
-                <option>Ficheiro</option><option>Link</option><option>Vídeo</option><option>Imagem</option><option>Esquema elétrico</option><option>Credencial</option><option>PDF</option><option>Outro documento</option>
-              </select>
-              <select id="files-permission-filter" class="input-field" onchange="renderFiles()" style="width:auto">
-                <option value="">Todas permissões</option>
-                <option value="all">Todos</option><option value="users">Utilizadores</option><option value="teams">Equipas</option><option value="restricted">Restrito</option>
-              </select>
+            <div id="files-library-breadcrumb" class="flex items-center gap-2 text-sm text-slate-500 mb-3 flex-wrap"></div>
+            <div class="card p-4 mb-4">
+              <h3 class="font-semibold text-sm mb-3">Subpastas</h3>
+              <div id="files-library-subfolders" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
             </div>
             <div class="card overflow-x-auto">
               <table class="data-table files-table">
                 <thead>
                   <tr>
-                    <th>Nome</th><th>Tipo</th><th>Pasta</th><th>Partilha</th><th>Associações</th><th>Versões</th><th>Atualizado</th><th></th>
+                    <th>Nome</th><th>Tipo</th><th>Tamanho</th><th>Enviado</th><th></th>
                   </tr>
                 </thead>
-                <tbody id="files-table-body">
-                  <tr><td colspan="8" class="text-center text-slate-500 py-8">Nenhum ficheiro partilhado.</td></tr>
+                <tbody id="files-library-documents">
+                  <tr><td colspan="5" class="text-center text-slate-500 py-8">A carregar…</td></tr>
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal: nova pasta (biblioteca de ficheiros) -->
+      <div id="modal-library-folder" class="modal-overlay" style="display:none">
+        <div class="modal-content" style="max-width:420px">
+          <div class="modal-header">
+            <h3>Nova Pasta</h3>
+            <button class="btn-ghost" onclick="closeModal('modal-library-folder')"><i class="fas fa-times"></i></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-sm text-slate-500 mb-3">Dentro de: <strong id="modal-library-folder-parent">—</strong></p>
+            <label class="text-sm font-medium">Nome da pasta</label>
+            <input type="text" id="library-folder-name" class="input-field" placeholder="Ex: Certificados 2026">
+          </div>
+          <div class="modal-footer flex gap-2">
+            <button class="btn-secondary flex-1" onclick="closeModal('modal-library-folder')">Cancelar</button>
+            <button class="btn-primary flex-1" onclick="createLibraryFolder()"><i class="fas fa-folder-plus"></i> Criar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal: enviar ficheiro (biblioteca de ficheiros) -->
+      <div id="modal-library-upload" class="modal-overlay" style="display:none">
+        <div class="modal-content" style="max-width:420px">
+          <div class="modal-header">
+            <h3>Enviar Ficheiro</h3>
+            <button class="btn-ghost" onclick="closeModal('modal-library-upload')"><i class="fas fa-times"></i></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-sm text-slate-500 mb-3">Pasta de destino: <strong id="modal-library-upload-parent">—</strong></p>
+            <label class="text-sm font-medium">Tipo de documento</label>
+            <select id="library-upload-type" class="input-field mb-3">
+              <option value="manual">Manual</option>
+              <option value="garantia">Garantia</option>
+              <option value="relatorio">Relatório</option>
+              <option value="contrato">Contrato</option>
+              <option value="fatura">Fatura</option>
+              <option value="certificado">Certificado</option>
+              <option value="foto">Foto</option>
+              <option value="planta">Planta</option>
+            </select>
+            <label class="text-sm font-medium">Ficheiro(s)</label>
+            <input type="file" id="library-upload-files" class="input-field" multiple>
+            <p id="library-upload-status" class="text-sm text-slate-500 mt-2"></p>
+          </div>
+          <div class="modal-footer flex gap-2">
+            <button class="btn-secondary flex-1" onclick="closeModal('modal-library-upload')">Cancelar</button>
+            <button class="btn-primary flex-1" id="library-upload-submit" onclick="uploadLibraryDocuments()"><i class="fas fa-upload"></i> Enviar</button>
           </div>
         </div>
       </div>
@@ -7838,7 +7871,7 @@ function showPage(page) {
   if (page === 'empresas') renderEmpresas();
   if (page === 'users') renderManagedUsers();
   if (page === 'knowledge') renderKnowledge();
-  if (page === 'files') renderFiles();
+  if (page === 'files') renderFileLibrary();
   if (page === 'incidents') renderIncidents();
   if (page === 'checklists') renderChecklists();
   if (page === 'materials') renderMaterials();
@@ -15214,7 +15247,286 @@ async function createSharedFile() {
   ['file-name','file-ref','file-desc','file-version','file-version-notes','file-media-caption','file-credential-service','file-credential-user','file-credential-vault','file-credential-password'].forEach(function(id) { document.getElementById(id).value = ''; });
   document.getElementById('file-upload').value = '';
 }
+// ======================== FICHEIROS — BIBLIOTECA (API) ========================
+// Aba "Ficheiros": consome /api/folders + /api/documents (ver src/server.ts).
+// SuperAdmin navega qualquer empresa; Admin/Gestor (e restantes perfis da
+// mesma empresa) só veem a árvore da sua própria empresa — o backend impõe
+// este âmbito de forma independente do frontend, isto é só para a UX.
+async function libraryApiFetch(path, options) {
+  options = options || {};
+  var headers = Object.assign({}, options.headers || {}, { 'Authorization': 'Bearer ' + (APP.authToken || '') });
+  var res = await fetch(path, Object.assign({}, options, { headers: headers }));
+  if (!res.ok) {
+    var body = await res.json().catch(function() { return {}; });
+    throw new Error(body.error || ('Erro HTTP ' + res.status));
+  }
+  return res.json();
+}
+function canManageLibrary() {
+  var role = getUserRole();
+  return role === 'superadmin' || role === 'admin' || role === 'gestor';
+}
+function getMyEmpresaIdForLibrary() {
+  return APP.user && APP.user.empresa_id ? String(APP.user.empresa_id) : null;
+}
+function formatLibraryFileSize(kb) {
+  kb = Number(kb) || 0;
+  if (kb < 1024) return kb + ' KB';
+  return (kb / 1024).toFixed(1) + ' MB';
+}
+async function renderFileLibrary() {
+  var selectEl = document.getElementById('files-empresa-select');
+  if (!selectEl) return; // página Ficheiros não está no DOM neste momento
+  APP.library = APP.library || { empresaId: null, empresas: [], tree: [], folderId: null, folder: null, subfolders: [], documents: [] };
+  var role = getUserRole();
+
+  if (role === 'superadmin') {
+    selectEl.style.display = '';
+    try {
+      if (!APP.library.empresas.length) {
+        var data = await libraryApiFetch('/api/empresas');
+        APP.library.empresas = data.empresas || [];
+      }
+    } catch (e) { showToast('Erro ao carregar empresas: ' + e.message); }
+    selectEl.innerHTML = APP.library.empresas.map(function(e) {
+      return '<option value="' + e.id + '">' + escapeHtml(e.name) + '</option>';
+    }).join('') || '<option value="">Sem empresas</option>';
+    if (!APP.library.empresaId && APP.library.empresas.length) APP.library.empresaId = APP.library.empresas[0].id;
+    if (APP.library.empresaId) selectEl.value = APP.library.empresaId;
+  } else {
+    selectEl.style.display = 'none';
+    APP.library.empresaId = getMyEmpresaIdForLibrary();
+  }
+
+  if (!APP.library.empresaId) {
+    document.getElementById('files-library-tree').innerHTML = '<p class="text-sm text-slate-500">Sem empresa associada à conta.</p>';
+    document.getElementById('files-library-subfolders').innerHTML = '';
+    document.getElementById('files-library-documents').innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Sem empresa associada.</td></tr>';
+    return;
+  }
+  await loadLibraryTree();
+}
+async function switchFileLibraryEmpresa(empresaId) {
+  APP.library.empresaId = empresaId;
+  APP.library.folderId = null;
+  await loadLibraryTree();
+}
+async function loadLibraryTree() {
+  try {
+    var data = await libraryApiFetch('/api/empresas/' + APP.library.empresaId + '/folders');
+    APP.library.tree = data.folders || [];
+  } catch (e) {
+    showToast('Erro ao carregar pastas: ' + e.message);
+    APP.library.tree = [];
+  }
+  if (!APP.library.folderId || !APP.library.tree.some(function(f) { return f.id === APP.library.folderId; })) {
+    var root = APP.library.tree.find(function(f) { return f.folder_type === 'empresa_root'; });
+    APP.library.folderId = root ? root.id : null;
+  }
+  renderLibraryTreeSidebar();
+  if (APP.library.folderId) {
+    await openLibraryFolder(APP.library.folderId);
+  } else {
+    document.getElementById('files-library-subfolders').innerHTML = '';
+    document.getElementById('files-library-documents').innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Esta empresa ainda não tem pastas.</td></tr>';
+  }
+}
+function renderLibraryTreeSidebar() {
+  var container = document.getElementById('files-library-tree');
+  if (!container) return;
+  var byParent = {};
+  (APP.library.tree || []).forEach(function(f) {
+    var key = f.parent_id || 'root';
+    byParent[key] = byParent[key] || [];
+    byParent[key].push(f);
+  });
+  function renderLevel(parentKey, depth) {
+    var nodes = byParent[parentKey] || [];
+    return nodes.map(function(f) {
+      var active = f.id === APP.library.folderId;
+      var html = '<div class="library-tree-node' + (active ? ' active' : '') + '" style="padding-left:' + (depth * 14) + 'px;cursor:pointer" onclick="openLibraryFolder(\'' + f.id + '\')">' +
+        '<i class="fas fa-folder text-xs mr-1 ' + (active ? 'text-purple-400' : 'text-yellow-500') + '"></i>' +
+        '<span class="text-sm">' + escapeHtml(f.name) + '</span></div>';
+      if (byParent[f.id]) html += renderLevel(f.id, depth + 1);
+      return html;
+    }).join('');
+  }
+  container.innerHTML = renderLevel('root', 0) || '<p class="text-sm text-slate-500">Sem pastas.</p>';
+}
+async function openLibraryFolder(folderId) {
+  APP.library.folderId = folderId;
+  try {
+    var data = await libraryApiFetch('/api/folders/' + folderId + '/documents');
+    APP.library.folder = data.folder;
+    APP.library.subfolders = data.subfolders || [];
+    APP.library.documents = data.documents || [];
+  } catch (e) {
+    showToast('Erro ao abrir pasta: ' + e.message);
+    return;
+  }
+  renderLibraryTreeSidebar();
+  renderLibraryBreadcrumb();
+  renderLibrarySubfolders();
+  renderLibraryDocuments();
+}
+function getLibraryFolderPath(folderId) {
+  var path = [];
+  var current = (APP.library.tree || []).find(function(f) { return f.id === folderId; });
+  while (current) {
+    path.unshift(current);
+    current = current.parent_id ? (APP.library.tree || []).find(function(f) { return f.id === current.parent_id; }) : null;
+  }
+  return path;
+}
+function renderLibraryBreadcrumb() {
+  var el = document.getElementById('files-library-breadcrumb');
+  if (!el) return;
+  var path = getLibraryFolderPath(APP.library.folderId);
+  el.innerHTML = path.map(function(f, i) {
+    var sep = i > 0 ? '<i class="fas fa-chevron-right text-xs"></i>' : '';
+    return sep + '<span style="cursor:pointer" class="hover:underline" onclick="openLibraryFolder(\'' + f.id + '\')">' + escapeHtml(f.name) + '</span>';
+  }).join(' ');
+}
+function renderLibrarySubfolders() {
+  var el = document.getElementById('files-library-subfolders');
+  if (!el) return;
+  var subs = APP.library.subfolders || [];
+  if (!subs.length) { el.innerHTML = '<p class="text-sm text-slate-500 col-span-full">Sem subpastas.</p>'; return; }
+  el.innerHTML = subs.map(function(f) {
+    return '<div class="p-3 border rounded-lg" style="cursor:pointer" onclick="openLibraryFolder(\'' + f.id + '\')">' +
+      '<i class="fas fa-folder text-yellow-500 mr-2"></i><span class="text-sm font-medium">' + escapeHtml(f.name) + '</span>' +
+      (canManageLibrary() ? '<button class="btn-ghost btn-sm float-right" onclick="event.stopPropagation();deleteLibraryFolder(\'' + f.id + '\')" title="Apagar pasta"><i class="fas fa-trash text-xs"></i></button>' : '') +
+      '</div>';
+  }).join('');
+}
+function renderLibraryDocuments() {
+  var el = document.getElementById('files-library-documents');
+  if (!el) return;
+  var docs = APP.library.documents || [];
+  if (!docs.length) { el.innerHTML = '<tr><td colspan="5" class="text-center text-slate-500 py-8">Sem ficheiros nesta pasta.</td></tr>'; return; }
+  el.innerHTML = docs.map(function(d) {
+    var updated = d.uploaded_at ? new Date(d.uploaded_at).toLocaleDateString('pt-PT') : '—';
+    var safeName = (d.original_name || d.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    var actions = '<button class="btn-ghost btn-sm" onclick="downloadLibraryDocument(\'' + d.id + '\',\'' + safeName + '\')" title="Descarregar"><i class="fas fa-download"></i></button>';
+    if (canManageLibrary()) {
+      actions += '<button class="btn-ghost btn-sm" onclick="renameLibraryDocument(\'' + d.id + '\')" title="Renomear"><i class="fas fa-pen"></i></button>' +
+        '<button class="btn-ghost btn-sm entity-danger-action" onclick="deleteLibraryDocument(\'' + d.id + '\')" title="Apagar"><i class="fas fa-trash"></i></button>';
+    }
+    return '<tr><td>' + escapeHtml(d.name || '') + '</td><td><span class="badge">' + escapeHtml(d.type || '') + '</span></td><td>' + formatLibraryFileSize(d.size_kb) + '</td><td>' + updated + '</td><td class="text-right">' + actions + '</td></tr>';
+  }).join('');
+}
+function openLibraryFolderModal() {
+  if (!canManageLibrary()) { showToast('Sem permissão para criar pastas.'); return; }
+  if (!APP.library || !APP.library.folderId) { showToast('Escolha primeiro uma pasta.'); return; }
+  document.getElementById('modal-library-folder-parent').textContent = (APP.library.folder && APP.library.folder.name) || '—';
+  document.getElementById('library-folder-name').value = '';
+  document.getElementById('modal-library-folder').style.display = 'flex';
+}
+async function createLibraryFolder() {
+  var name = document.getElementById('library-folder-name').value.trim();
+  if (!name) { showToast('Nome da pasta é obrigatório.'); return; }
+  try {
+    await libraryApiFetch('/api/folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, parentId: APP.library.folderId }),
+    });
+    closeModal('modal-library-folder');
+    showToast('Pasta criada.');
+    await loadLibraryTree();
+  } catch (e) {
+    showToast('Erro ao criar pasta: ' + e.message);
+  }
+}
+async function deleteLibraryFolder(folderId) {
+  if (!canManageLibrary()) return;
+  if (!confirm('Apagar esta pasta? Só é possível se estiver vazia.')) return;
+  try {
+    await libraryApiFetch('/api/folders/' + folderId, { method: 'DELETE' });
+    showToast('Pasta apagada.');
+    await loadLibraryTree();
+  } catch (e) {
+    showToast('Erro ao apagar pasta: ' + e.message);
+  }
+}
+function openLibraryUploadModal() {
+  if (!canManageLibrary()) { showToast('Sem permissão para enviar ficheiros.'); return; }
+  if (!APP.library || !APP.library.folderId) { showToast('Escolha primeiro uma pasta.'); return; }
+  document.getElementById('modal-library-upload-parent').textContent = (APP.library.folder && APP.library.folder.name) || '—';
+  document.getElementById('library-upload-type').value = 'manual';
+  document.getElementById('library-upload-files').value = '';
+  document.getElementById('library-upload-status').textContent = '';
+  document.getElementById('modal-library-upload').style.display = 'flex';
+}
+async function uploadLibraryDocuments() {
+  var filesInput = document.getElementById('library-upload-files');
+  var files = filesInput.files;
+  if (!files || !files.length) { showToast('Escolha pelo menos um ficheiro.'); return; }
+  var statusEl = document.getElementById('library-upload-status');
+  var submitBtn = document.getElementById('library-upload-submit');
+  var formData = new FormData();
+  for (var i = 0; i < files.length; i++) formData.append('files', files[i]);
+  formData.append('folderId', APP.library.folderId);
+  formData.append('type', document.getElementById('library-upload-type').value);
+  submitBtn.disabled = true;
+  statusEl.textContent = 'A enviar ' + files.length + ' ficheiro(s)…';
+  try {
+    await libraryApiFetch('/api/documents/upload', { method: 'POST', body: formData });
+    closeModal('modal-library-upload');
+    showToast('Ficheiro(s) enviado(s) com sucesso.');
+    await openLibraryFolder(APP.library.folderId);
+  } catch (e) {
+    statusEl.textContent = 'Erro: ' + e.message;
+  } finally {
+    submitBtn.disabled = false;
+  }
+}
+async function downloadLibraryDocument(docId, filename) {
+  try {
+    var res = await fetch('/api/documents/' + docId + '/download', { headers: { 'Authorization': 'Bearer ' + (APP.authToken || '') } });
+    if (!res.ok) {
+      var body = await res.json().catch(function() { return {}; });
+      throw new Error(body.error || ('Erro HTTP ' + res.status));
+    }
+    var blob = await res.blob();
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename || 'ficheiro';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
+  } catch (e) {
+    showToast('Erro ao descarregar: ' + e.message);
+  }
+}
+async function renameLibraryDocument(docId) {
+  var doc = (APP.library.documents || []).find(function(d) { return d.id === docId; });
+  var newName = prompt('Novo nome do ficheiro:', doc ? doc.name : '');
+  if (!newName || !newName.trim()) return;
+  try {
+    await libraryApiFetch('/api/documents/' + docId, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName.trim() }),
+    });
+    showToast('Ficheiro renomeado.');
+    await openLibraryFolder(APP.library.folderId);
+  } catch (e) {
+    showToast('Erro ao renomear: ' + e.message);
+  }
+}
+async function deleteLibraryDocument(docId) {
+  if (!confirm('Apagar este ficheiro? Esta ação não pode ser desfeita.')) return;
+  try {
+    await libraryApiFetch('/api/documents/' + docId, { method: 'DELETE' });
+    showToast('Ficheiro apagado.');
+    await openLibraryFolder(APP.library.folderId);
+  } catch (e) {
+    showToast('Erro ao apagar: ' + e.message);
+  }
+}
+
 function renderFiles() {
+  if (!document.getElementById('files-table-body')) return; // página Ficheiros passou a usar renderFileLibrary()
   var items = APP.files || [];
   var qEl = document.getElementById('files-search');
   var typeEl = document.getElementById('files-type-filter');
@@ -18414,7 +18726,7 @@ function globalSearch(q) {
   if (page === 'buildings') return renderBuildings();
   if (page === 'technicians') return renderTechnicians();
   if (page === 'knowledge') return renderKnowledge();
-  if (page === 'files') return renderFiles();
+  if (page === 'files') return renderFileLibrary();
   if (page === 'incidents') return renderIncidents();
   if (page === 'checklists') return renderChecklists();
   if (page === 'materials') return renderMaterials();
