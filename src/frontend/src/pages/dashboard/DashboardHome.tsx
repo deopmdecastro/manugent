@@ -9,6 +9,92 @@ interface DashboardStats {
   notifications: { unread: number }
 }
 
+// Minimal shape returned by GET /api/work-orders (see mapWorkOrder in src/server.ts).
+// NOTE: this endpoint does not include `materials` or `timeLogs` (those live on the OT
+// detail/time endpoints). The legacy dashboard falls back to fixed estimates (2.5h for a
+// completed OT, 1.25h otherwise, no material cost) whenever those fields are absent — we
+// replicate exactly that fallback here, so the compact KPIs below are the same
+// approximation the legacy dashboard already shows for OTs without logged time/materials.
+// A future pass can fetch real time-log/material totals per OT if more precision is needed.
+interface WorkOrderSummary {
+  id: string
+  status: string | null
+  priority: string | null
+  type: string | null
+  origin: string | null
+  createdAt: string | null
+}
+
+function getOTHours(o: WorkOrderSummary): number {
+  return o.status === 'Concluída' ? 2.5 : 1.25
+}
+
+function getOTCost(o: WorkOrderSummary): number {
+  const urgencyFactor = o.priority === 'Urgente' ? 1.8 : o.priority === 'Alta' ? 1.35 : 1
+  return getOTHours(o) * 42 * urgencyFactor
+}
+
+function isFailureType(o: WorkOrderSummary): boolean {
+  return (o.type ? ['Corretiva', 'Avaria', 'Emergência'].includes(o.type) : false) || o.origin === 'request'
+}
+
+function formatCurrency(value: number): string {
+  return '€' + Math.round(value || 0).toLocaleString('pt-PT')
+}
+
+interface ExecutiveKpis {
+  mttr: string
+  mtbf: string
+  availability: string
+  sla: string
+  clientCosts: string
+  equipmentCosts: string
+  techHours: string
+  bars: { label: string; value: number; max: number; hint: string }[]
+}
+
+function computeExecutiveKpis(ots: WorkOrderSummary[]): ExecutiveKpis {
+  const total = ots.length || 1
+  const failures = ots.filter(isFailureType)
+  const totalHours = ots.reduce((sum, o) => sum + getOTHours(o), 0)
+  const totalCost = ots.reduce((sum, o) => sum + getOTCost(o), 0)
+  const slaOk = ots.filter((o) => o.priority !== 'Urgente' || o.status === 'Concluída' || o.status === 'Em Curso').length
+  const mttr = failures.length ? totalHours / failures.length : 0
+  const mtbf = failures.length ? Math.max(1, Math.round(30 / failures.length)) : 30
+  const availability = Math.max(92, 100 - failures.length * 1.7)
+  const sla = Math.round((slaOk / total) * 100)
+
+  return {
+    mttr: mttr.toFixed(1) + 'h',
+    mtbf: mtbf + 'd',
+    availability: availability.toFixed(1) + '%',
+    sla: sla + '%',
+    clientCosts: formatCurrency(totalCost),
+    equipmentCosts: formatCurrency(totalCost * 0.82),
+    techHours: totalHours.toFixed(1) + 'h',
+    bars: [
+      { label: '7 dias', value: Math.min(ots.length, 7), max: 7, hint: `${Math.min(ots.length, 7)} OTs` },
+      { label: '30 dias', value: ots.length, max: Math.max(ots.length, 10), hint: `${ots.length} OTs` },
+      { label: '12 meses', value: totalCost, max: Math.max(totalCost, 6000), hint: formatCurrency(totalCost) },
+    ],
+  }
+}
+
+function MiniBar({ label, value, max, hint }: { label: string; value: number; max: number; hint: string }) {
+  const pct = max ? Math.max(8, Math.min(100, Math.round((value / max) * 100))) : 8
+  return (
+    <div className="dashboard-mini-bar">
+      <div className="dashboard-mini-bar__header">
+        <span>{label}</span>
+        <span className="mono text-slate-300">{hint}</span>
+      </div>
+      <div className="dashboard-mini-bar__track">
+        <div className="dashboard-mini-bar__fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  )
+}
+
 const SPARK_OPEN = 'M2 30C15 30 17 12 30 12C43 12 46 34 58 34C72 34 74 18 87 18C100 18 101 28 114 28'
 const SPARK_DONE = 'M2 32C13 32 18 22 29 22C40 22 45 12 56 12C67 12 74 27 85 27C96 27 102 18 114 18'
 const SPARK_CRITICAL = 'M2 34C14 34 17 10 29 10C41 10 45 36 58 36C71 36 74 18 86 18C98 18 101 26 114 26'
@@ -21,6 +107,7 @@ function formatDatePt(date: Date): string {
 export function DashboardHome() {
   const { user } = useAuth()
   const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [kpis, setKpis] = useState<ExecutiveKpis | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -31,6 +118,13 @@ export function DashboardHome() {
       })
       .catch(() => {
         if (!cancelled) setError('Não foi possível carregar as métricas.')
+      })
+    apiClient<{ workOrders: WorkOrderSummary[] }>('/api/work-orders', { headers: authHeaders() })
+      .then((data) => {
+        if (!cancelled) setKpis(computeExecutiveKpis(data.workOrders || []))
+      })
+      .catch(() => {
+        /* KPIs compactos ficam a 0 se as OTs não carregarem; o erro principal já é mostrado acima */
       })
     return () => {
       cancelled = true
@@ -142,11 +236,124 @@ export function DashboardHome() {
         </div>
       </div>
 
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6 dashboard-compact-grid">
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">MTTR</span>
+            <span className="metric-card__icon metric-card__icon--blue" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-stopwatch" />
+            </span>
+          </div>
+          <div id="kpi-mttr" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.mttr ?? '0h'}
+          </div>
+          <div className="metric-card__sub">Tempo médio de reparação</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">MTBF</span>
+            <span className="metric-card__icon metric-card__icon--purple" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-gauge-high" />
+            </span>
+          </div>
+          <div id="kpi-mtbf" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.mtbf ?? '0d'}
+          </div>
+          <div className="metric-card__sub">Tempo médio sem falha</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">Disponibilidade</span>
+            <span className="metric-card__icon metric-card__icon--blue" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-circle-nodes" />
+            </span>
+          </div>
+          <div id="kpi-availability" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.availability ?? '0%'}
+          </div>
+          <div className="metric-card__sub">SLA global da frota</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">SLA cumpridos</span>
+            <span className="metric-card__icon metric-card__icon--green" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-shield-heart" />
+            </span>
+          </div>
+          <div id="kpi-sla" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.sla ?? '0%'}
+          </div>
+          <div className="metric-card__sub">Cumprimento operacional</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">Custos clientes</span>
+            <span className="metric-card__icon metric-card__icon--amber" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-euro-sign" />
+            </span>
+          </div>
+          <div id="kpi-client-costs" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.clientCosts ?? '€0'}
+          </div>
+          <div className="metric-card__sub">Impacto mensal</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">Custos ativos</span>
+            <span className="metric-card__icon metric-card__icon--green" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-wallet" />
+            </span>
+          </div>
+          <div id="kpi-equipment-costs" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.equipmentCosts ?? '€0'}
+          </div>
+          <div className="metric-card__sub">Este mês</div>
+        </div>
+        <div className="metric-card metric-card--compact">
+          <div className="metric-card__header">
+            <span className="metric-card__label">Horas técnicos</span>
+            <span className="metric-card__icon metric-card__icon--purple" style={{ width: 34, height: 34, borderRadius: 12 }}>
+              <i className="fas fa-user-clock" />
+            </span>
+          </div>
+          <div id="kpi-tech-hours" className="metric-card__value metric-card__value--compact mono">
+            {kpis?.techHours ?? '0h'}
+          </div>
+          <div className="metric-card__sub">Carga operacional</div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6 mb-6">
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Histórico KPI</h3>
+            <span className="badge badge-blue">7d · 30d · 12m</span>
+          </div>
+          <div id="kpi-history-chart" className="space-y-3">
+            {(kpis?.bars ?? []).map((bar) => (
+              <MiniBar key={bar.label} {...bar} />
+            ))}
+          </div>
+        </div>
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Equipamentos Críticos</h3>
+          </div>
+          <div className="dashboard-empty">Módulo 3c — por migrar.</div>
+        </div>
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold mono">Rentabilidade por Cliente</h3>
+          </div>
+          <div className="dashboard-empty">Módulo 3c — por migrar.</div>
+        </div>
+      </div>
+
       <div className="card p-5">
         <p className="text-sm opacity-50">
-          Os KPIs compactos (MTTR, MTBF, disponibilidade, custos…) e os widgets secundários (equipamentos
-          críticos, rentabilidade, compras, faturação, etc.) seguem no próximo módulo (3b/3c), conforme o
-          <code> MIGRATION_PLAN.md</code>.
+          Os widgets secundários (equipamentos críticos, rentabilidade, automação, stock, compras,
+          contratos, faturação) e a atividade recente seguem nos próximos módulos (3c/3d), conforme o{' '}
+          <code>MIGRATION_PLAN.md</code>.
         </p>
       </div>
     </>

@@ -30,7 +30,7 @@
 | 1 | Layout base (Sidebar + Topbar + shell) | ✅ Implementado e validado visualmente pelo utilizador | `src/frontend/src/layouts/DashboardLayout.tsx`, `components/dashboard/{Sidebar,Topbar}.tsx`. |
 | 2 | Autenticação ligada ao dashboard novo | ✅ Implementado (preview) | `components/dashboard/RequireAuth.tsx` (guard de rota, reutiliza `useAuth` existente, sem novo sistema de auth). `LoginPage.tsx` ganhou suporte aditivo a `?redirect=` (sanitizado, só paths internos) — o comportamento por omissão (`/app/`) e os redirecionamentos fixos de superadmin/admin/demo continuam exatamente iguais. `DashboardPreviewPage` replica o fallback `applyPermissions()` do legado (se a página atual não é permitida para o role, salta para a primeira página permitida). Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
 | 3a | Dashboard/KPIs — Hero + 4 métricas principais | ✅ Implementado (preview) | `pages/dashboard/DashboardHome.tsx`, dados reais via `/api/stats` (mapeamento confirmado com `get_dashboard_stats()` na migration `20260801140908`: `open_total`≈"OTs Abertas", `completed`≈"OTs Concluídas", `urgent`≈"Críticas", `equip_total`≈"Equipamentos" — mesma semântica do legado). Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
-| 3b | Dashboard — 7 KPIs compactos (MTTR/MTBF/disponibilidade/SLA/custos/horas) + histórico | ⏳ Pendente | Requer lista completa de OTs (`/api/work-orders`) para replicar as fórmulas client-side do legado (`getOTHours`, `getOTCost`, etc. em `renderExecutiveDashboard`). |
+| 3b | Dashboard — 7 KPIs compactos (MTTR/MTBF/disponibilidade/SLA/custos/horas) + histórico | ✅ Implementado (preview), com limitação documentada | `pages/dashboard/DashboardHome.tsx`. Fórmulas portadas 1:1 de `renderExecutiveDashboard`/`getOTHours`/`getOTCost` do legado, usando `GET /api/work-orders` (sem alterações no backend). **⚠️ Limitação conhecida**: `GET /api/work-orders` (lista) não devolve `materials`/`timeLogs` por OT (só disponíveis via endpoints de detalhe, `/api/work-orders/:id` e `/:id/time`) — tal como o legado faz quando esses campos não estão carregados, aplicamos o mesmo fallback (2.5h para OT concluída, 1.25h para as restantes, sem custo de materiais). Isto é uma aproximação idêntica à que o legado já usa nesses casos, não uma simplificação nova; para precisão total seria necessário ir buscar tempo/materiais OT a OT (custo de N+1 chamadas) — deixado para um pedido explícito futuro se for necessário. Validado: `tsc --noEmit` ok, `npm run build:frontend` ok. |
 | 3c | Dashboard — widgets secundários (equip. críticos, rentabilidade, automação, stock, compras, contratos, faturação) | ⏳ Pendente | Nota: no legado, vários destes widgets (stock, automação, parte da rentabilidade) usam **dados fixos/demo**, não ligados à BD real — replicar fielmente inclui manter esses valores fixos, não "corrigir". |
 | 3d | Dashboard — atividade recente, conhecimento, OTs recentes, ações rápidas | ⏳ Pendente | Depende de módulos de OTs/Conhecimento ainda não migrados (navegação para detalhe de OT, modais de criação). |
 | 4 | Clientes | ⏳ Pendente | |
@@ -50,6 +50,6 @@
 
 ## Próximo passo
 
-Validação do Módulo 3a pelo utilizador (comparar os 4 cartões de métricas em `/react-preview/dashboard`
-com os mesmos em `/dashboard`, idealmente com dados reais na BD) antes de avançar para o Módulo 3b (KPIs
-compactos) ou saltar para outro módulo (ex: Clientes) se preferires intercalar.
+Validação do Módulo 3b pelo utilizador (comparar os 7 KPIs compactos e o histórico em
+`/react-preview/dashboard` com os mesmos em `/dashboard`) antes de avançar para o Módulo 3c (widgets
+secundários) ou saltar para outro módulo (ex: Clientes).
