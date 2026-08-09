@@ -1153,6 +1153,10 @@ app.post('/api/clients', async (c) => {
       tax_id: body.taxId ?? null,
       sector: body.sector ?? null,
       empresa_id: body.empresaId,
+      address: body.address ?? null,
+      contract: body.contract ?? 'Sem contrato',
+      notes: body.notes ?? null,
+      image_url: body.imageUrl ?? null,
     }).select().single()
 
     if (error) throw error
@@ -1168,7 +1172,7 @@ app.put('/api/clients/:id', async (c) => {
   try {
     const db = requireDb()
     const id = c.req.param('id')
-    const body = await c.req.json() as { name?: string; email?: string; phone?: string; taxId?: string; sector?: string; active?: boolean; status?: string; decommissionReason?: string; decommissionedAt?: string; decommissionedBy?: string }
+    const body = await c.req.json() as { name?: string; email?: string; phone?: string; taxId?: string; sector?: string; active?: boolean; status?: string; decommissionReason?: string; decommissionedAt?: string; decommissionedBy?: string; address?: string; contract?: string; notes?: string; imageUrl?: string }
     const patch: Record<string, unknown> = {}
     if (body.name !== undefined) patch.name = body.name
     if (body.email !== undefined) patch.email = body.email
@@ -1180,6 +1184,10 @@ app.put('/api/clients/:id', async (c) => {
     if (body.decommissionReason !== undefined) patch.decommission_reason = body.decommissionReason
     if (body.decommissionedAt !== undefined) patch.decommissioned_at = body.decommissionedAt
     if (body.decommissionedBy !== undefined) patch.decommissioned_by = body.decommissionedBy
+    if (body.address !== undefined) patch.address = body.address
+    if (body.contract !== undefined) patch.contract = body.contract
+    if (body.notes !== undefined) patch.notes = body.notes
+    if (body.imageUrl !== undefined) patch.image_url = body.imageUrl
     const { data, error } = await db.from('clients').update(patch).eq('id', id).select().single()
     if (error) throw error
     if (!data) return jsonError(c, 'Cliente não encontrado.', 404)

@@ -91,6 +91,7 @@ export function ClientsPage() {
         ) : (
           rows.map((c) => (
             <div className="card entity-card p-5" key={c.id}>
+              {c.image_url && <img src={c.image_url} alt={c.name} className="entity-card-cover" />}
               <div className="flex items-start gap-3">
                 <div className="entity-avatar">{initial(c.name)}</div>
                 <div className="min-w-0 flex-1">
@@ -103,7 +104,7 @@ export function ClientsPage() {
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">{c.sector || 'Sem setor definido'}</div>
+                  <div className="text-xs text-slate-400 mt-1">{c.contract || 'Sem contrato'}</div>
                 </div>
               </div>
               <div className="entity-meta">
@@ -117,6 +118,12 @@ export function ClientsPage() {
                   <div>
                     <i className="fas fa-phone" />
                     <span>{c.phone}</span>
+                  </div>
+                )}
+                {c.address && (
+                  <div>
+                    <i className="fas fa-location-dot" />
+                    <span className="truncate">{c.address}</span>
                   </div>
                 )}
                 {c.tax_id && (

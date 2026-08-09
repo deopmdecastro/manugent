@@ -13,7 +13,13 @@ export interface ClientRecord {
   active: boolean | null
   since: string | null
   decommission_reason: string | null
+  address: string | null
+  contract: string | null
+  notes: string | null
+  image_url: string | null
 }
+
+const CONTRACT_OPTIONS = ['Sem contrato', 'Básico', 'Standard', 'Premium']
 
 interface ClientFormModalProps {
   client: ClientRecord | null
@@ -29,6 +35,9 @@ export function ClientFormModal({ client, empresaId, onClose, onSaved }: ClientF
   const [phone, setPhone] = useState(client?.phone || '')
   const [taxId, setTaxId] = useState(client?.tax_id || '')
   const [sector, setSector] = useState(client?.sector || '')
+  const [address, setAddress] = useState(client?.address || '')
+  const [contract, setContract] = useState(client?.contract || 'Sem contrato')
+  const [notes, setNotes] = useState(client?.notes || '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -49,14 +58,14 @@ export function ClientFormModal({ client, empresaId, onClose, onSaved }: ClientF
         const { client: updated } = await apiClient<{ client: ClientRecord }>(`/api/clients/${client!.id}`, {
           method: 'PUT',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ name, email, phone, taxId, sector }),
+          body: JSON.stringify({ name, email, phone, taxId, sector, address, contract, notes }),
         })
         onSaved(updated)
       } else {
         const { client: created } = await apiClient<{ client: ClientRecord }>('/api/clients', {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ name, email, phone, taxId, sector, empresaId }),
+          body: JSON.stringify({ name, email, phone, taxId, sector, empresaId, address, contract, notes }),
         })
         onSaved(created)
       }
@@ -123,6 +132,36 @@ export function ClientFormModal({ client, empresaId, onClose, onSaved }: ClientF
               <label className="block text-sm mb-2 text-slate-300">Setor</label>
               <input type="text" className="input-field" value={sector} onChange={(e) => setSector(e.target.value)} />
             </div>
+          </div>
+          <div>
+            <label className="block text-sm mb-2 text-slate-300">Morada</label>
+            <input
+              type="text"
+              className="input-field"
+              placeholder="Rua, cidade, código postal"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-sm mb-2 text-slate-300">Contrato de manutenção</label>
+            <select className="input-field" value={contract} onChange={(e) => setContract(e.target.value)}>
+              {CONTRACT_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm mb-2 text-slate-300">Notas</label>
+            <textarea
+              className="input-field"
+              rows={2}
+              placeholder="Informações adicionais..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           </div>
           <div className="flex gap-3 mt-6">
             <button type="button" className="btn-secondary flex-1" onClick={onClose} disabled={saving}>
