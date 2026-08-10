@@ -7,9 +7,13 @@ interface DecommissionModalProps {
   endpoint: string // e.g. `/api/clients/${id}`
   onClose: () => void
   onDone: () => void
+  /** Valor gravado no campo `status` ao confirmar a baixa. A maioria das entidades usa 'baixa'
+   * (clients/buildings/materials), mas equipment usa 'Baixa' (maiúscula) no legado — ver
+   * `confirmDecommission()` em public/app/index.html. Default: 'baixa'. */
+  statusValue?: string
 }
 
-export function DecommissionModal({ label, endpoint, onClose, onDone }: DecommissionModalProps) {
+export function DecommissionModal({ label, endpoint, onClose, onDone, statusValue = 'baixa' }: DecommissionModalProps) {
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -26,7 +30,7 @@ export function DecommissionModal({ label, endpoint, onClose, onDone }: Decommis
       await apiClient(endpoint, {
         method: 'PUT',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ status: 'baixa', decommissionReason: reason, decommissionedAt: new Date().toISOString() }),
+        body: JSON.stringify({ status: statusValue, decommissionReason: reason, decommissionedAt: new Date().toISOString() }),
       })
       onDone()
     } catch (err) {
