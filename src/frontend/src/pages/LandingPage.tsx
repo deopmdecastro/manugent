@@ -5,6 +5,7 @@ import { Hero } from '../components/landing/Hero'
 import { StatsBar } from '../components/landing/StatsBar'
 import { CompanyLogos } from '../components/landing/CompanyLogos'
 import { FeaturesGrid } from '../components/landing/FeaturesGrid'
+import { ModulesSection } from '../components/landing/ModulesSection'
 import { Testimonials } from '../components/landing/Testimonials'
 import { CTASection } from '../components/landing/CTASection'
 import { Footer } from '../components/landing/Footer'
@@ -63,6 +64,7 @@ export function LandingPage() {
       <StatsBar />
       <CompanyLogos />
       <FeaturesGrid />
+      <ModulesSection />
       <Testimonials />
       <CTASection />
       <Footer />

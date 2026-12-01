@@ -15,6 +15,17 @@ export function Testimonials() {
       }))
     : t.testimonials.items.map(item => ({ ...item, quote: item.quote, rating: 5 }))
 
+  // Os dados reais têm duplicados (o seed cria várias cópias do mesmo texto) e
+  // um limite de 6 cartões mantém a secção legível em vez de uma parede de texto.
+  const seen = new Set<string>()
+  const unique = items.filter(item => {
+    const key = `${item.name}|${item.quote}`.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const visible = unique.slice(0, 6)
+
   return (
     <section id="testimonials" className="l-section">
       <div className="l-section-header l-reveal">
@@ -28,7 +39,7 @@ export function Testimonials() {
       </div>
 
       <div className="l-testimonials-grid l-reveal l-reveal-delay-1">
-        {items.map((item, i) => (
+        {visible.map((item, i) => (
           <figure key={i} className="l-testimonial-card">
             <div className="l-testimonial-stars" aria-hidden="true">
               {Array.from({ length: item.rating ?? 5 }).map((_, star) => (

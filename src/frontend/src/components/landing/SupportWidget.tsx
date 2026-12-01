@@ -1,100 +1,62 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
-import { apiClient } from '../../services/apiClient'
-
-type ChatMessage = {
-  role: 'user' | 'assistant'
-  content: string
-}
-
-type ChatResponse = {
-  text: string
-  provider: string
-  model: string
-  timestamp: string
-}
-
-function getOrCreateSessionId(): string {
-  const key = 'manugent-public-support-session'
-  try {
-    const existing = window.sessionStorage.getItem(key)
-    if (existing) return existing
-    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `public-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    window.sessionStorage.setItem(key, id)
-    return id
-  } catch {
-    return `public-${Date.now()}`
-  }
-}
+import { ChatMarkdown, useAiChat } from '../chat/useAiChat'
 
 export function SupportWidget() {
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [input, setInput] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
-  const sessionIdRef = useRef<string>('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const chat = useAiChat({
+    scope: 'public_support',
+    sessionKey: 'manugent-public-support-session',
+    storageKey: 'manugent-public-support-history',
+    persist: true,
+  })
 
   useEffect(() => {
-    sessionIdRef.current = getOrCreateSessionId()
-  }, [])
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+  }, [chat.messages, chat.sending, open])
 
   useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight
-    }
-  }, [messages, loading, open])
-
-  const handleSend = async () => {
-    const message = input.trim()
-    if (!message || loading) return
-
-    const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: message }]
-    setMessages(nextMessages)
-    setInput('')
-    setLoading(true)
-    setError(false)
-
-    try {
-      const response = await apiClient<ChatResponse>('/api/ai/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          message,
-          history: nextMessages.slice(-10),
-          context: { scope: 'public_support' },
-          sessionId: sessionIdRef.current,
-        }),
-      })
-      setMessages(current => [...current, { role: 'assistant', content: response.text }])
-    } catch {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
-  }
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    const timer = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 200)
+    return () => { window.removeEventListener('keydown', onKey); clearTimeout(timer) }
+  }, [open])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      handleSend()
+      void chat.send()
     }
+  }
+
+  const copyMessage = async (id: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedId(id)
+      setTimeout(() => setCopiedId(null), 1600)
+    } catch { /* clipboard indisponível */ }
   }
 
   return (
     <div className="l-support">
       {open && (
-        <div className="l-support-panel" role="dialog" aria-label={t.support.panelTitle}>
+        <div className="l-support-panel" role="dialog" aria-modal="false" aria-label={t.support.panelTitle}>
           <div className="l-support-panel-header">
             <div className="l-support-panel-header-icon">
               <i className="fas fa-robot" />
             </div>
             <div className="l-support-panel-header-copy">
               <strong>{t.support.panelTitle}</strong>
-              <span>{t.support.panelSubtitle}</span>
+              <span>
+                {chat.mode === 'local' ? (t.support.localMode ?? 'Base de conhecimento local') : t.support.panelSubtitle}
+              </span>
             </div>
             <button
               type="button"
@@ -108,46 +70,95 @@ export function SupportWidget() {
 
           <div className="l-support-panel-body" ref={listRef}>
             <div className="l-support-msg l-support-msg-assistant">
-              {t.support.welcomeMessage}
+              <ChatMarkdown text={t.support.welcomeMessage} />
             </div>
-            {messages.map((m, i) => (
-              <div key={i} className={`l-support-msg l-support-msg-${m.role}`}>
-                {m.content}
+
+            {chat.messages.map(m => (
+              <div key={m.id} className={`l-support-msg l-support-msg-${m.role}${m.failed ? ' is-failed' : ''}`}>
+                {m.role === 'assistant'
+                  ? (m.content ? <ChatMarkdown text={m.content} /> : null)
+                  : m.content}
+                {m.role === 'assistant' && m.content && !m.pending && (
+                  <div className="l-support-msg-tools">
+                    <button
+                      type="button"
+                      className="l-support-tool"
+                      onClick={() => copyMessage(m.id, m.content)}
+                      title={t.support.copy ?? 'Copiar'}
+                    >
+                      <i className={`fas ${copiedId === m.id ? 'fa-check' : 'fa-copy'}`} />
+                      {copiedId === m.id ? (t.support.copied ?? 'Copiado') : (t.support.copy ?? 'Copiar')}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
-            {loading && (
+
+            {chat.sending && (
               <div className="l-support-msg l-support-msg-assistant l-support-msg-thinking">
                 <span className="l-support-dot" />
                 <span className="l-support-dot" />
                 <span className="l-support-dot" />
+                <em>{chat.streaming ? (t.support.thinking ?? 'A escrever...') : t.support.thinking}</em>
               </div>
             )}
-            {error && (
-              <div className="l-support-msg l-support-msg-error">{t.support.errorMessage}</div>
+
+            {chat.error && (
+              <div className="l-support-msg l-support-msg-error">
+                <ChatMarkdown text={chat.error} />
+                <button type="button" className="l-support-retry" onClick={() => void chat.retry()}>
+                  <i className="fas fa-rotate-right" /> {t.support.retry ?? 'Tentar de novo'}
+                </button>
+              </div>
+            )}
+
+            {chat.messages.length === 0 && !chat.sending && (
+              <div className="l-support-suggestions">
+                {(t.support.suggestions ?? []).map(s => (
+                  <button key={s} type="button" className="l-support-chip" onClick={() => void chat.send(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
           <div className="l-support-panel-footer">
             <div className="l-support-input-row">
               <textarea
+                ref={inputRef}
                 className="l-support-input"
                 placeholder={t.support.inputPlaceholder}
-                value={input}
-                onChange={e => setInput(e.target.value)}
+                value={chat.input}
+                onChange={e => chat.setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 rows={1}
+                maxLength={2000}
+                aria-label={t.support.inputPlaceholder}
               />
               <button
                 type="button"
                 className="l-support-send"
-                onClick={handleSend}
-                disabled={loading || !input.trim()}
+                onClick={() => void chat.send()}
+                disabled={chat.sending || !chat.input.trim()}
                 aria-label={t.support.send}
               >
-                <i className="fas fa-paper-plane" />
+                <i className={chat.sending ? 'fas fa-spinner fa-spin' : 'fas fa-paper-plane'} />
               </button>
             </div>
-            <p className="l-support-disclaimer">{t.support.disclaimer}</p>
+            <div className="l-support-panel-meta">
+              <p className="l-support-disclaimer">{t.support.disclaimer}</p>
+              {chat.messages.length > 0 && (
+                <button type="button" className="l-support-clear" onClick={chat.clear}>
+                  {t.support.newChat ?? 'Nova conversa'}
+                </button>
+              )}
+            </div>
+            <p className="l-support-link">
+              <Link to="/ia" onClick={() => setOpen(false)}>
+                {t.support.tryDemo ?? 'Experimentar o agente técnico completo'} →
+              </Link>
+            </p>
           </div>
         </div>
       )}
@@ -156,6 +167,8 @@ export function SupportWidget() {
         type="button"
         className={`l-support-fab${open ? ' is-open' : ''}`}
         onClick={() => setOpen(v => !v)}
+        aria-expanded={open}
+        aria-label={t.support.buttonLabel}
       >
         <i className={open ? 'fas fa-xmark' : 'fas fa-headset'} />
         <span>{t.support.buttonLabel}</span>

@@ -6,6 +6,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [resourcesOpen, setResourcesOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
   const { language, toggleLanguage, t } = useLanguage()
   const NAV_LINKS = t.nav.links
@@ -17,7 +18,23 @@ export function Navbar() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  useEffect(() => { document.body.style.overflow = mobileOpen ? 'hidden' : '' }, [mobileOpen])
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : ''
+    return () => { document.body.style.overflow = '' }
+  }, [mobileOpen])
+
+  // Fechar o menu com Escape / ao passar para desktop
+  useEffect(() => {
+    if (!mobileOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false) }
+    const onResize = () => { if (window.innerWidth > 768) setMobileOpen(false) }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [mobileOpen])
 
   return (
     <nav className={`l-nav${scrolled ? ' is-scrolled' : ''}`}>
@@ -26,15 +43,33 @@ export function Navbar() {
           <img src="/app/assets/ManuGent_logo.png" alt="ManuGent" height="48" />
         </Link>
 
-        <div className={`l-nav-links${mobileOpen ? ' is-open' : ''}`}>
+        <div id="manugent-nav-links" className={`l-nav-links${mobileOpen ? ' is-open' : ''}`}>
           {NAV_LINKS.map(link => (
-            <a key={link.href} href={link.href} className="l-nav-link" onClick={() => setMobileOpen(false)}>
-              {link.label}
-            </a>
+            link.href.includes('#')
+              ? (
+                <Link
+                  key={link.href}
+                  to={link.href.replace('/landing', '')}
+                  className="l-nav-link"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              )
+              : (
+                <Link key={link.href} to={link.href} className="l-nav-link" onClick={() => setMobileOpen(false)}>
+                  {link.label}
+                </Link>
+              )
           ))}
 
-          <div className="l-nav-dropdown">
-            <button type="button" className="l-nav-link l-nav-link-dropdown">
+          <div className={`l-nav-dropdown${resourcesOpen ? ' is-open' : ''}`}>
+            <button
+              type="button"
+              className="l-nav-link l-nav-link-dropdown"
+              aria-expanded={resourcesOpen}
+              onClick={() => setResourcesOpen(v => !v)}
+            >
               {t.nav.resourcesLabel}
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6">
                 <path d="M2 3.5L5 6.5L8 3.5" />
@@ -55,6 +90,16 @@ export function Navbar() {
                 )
               ))}
             </div>
+          </div>
+
+          {/* CTA + login dentro do menu mobile (a barra esconde-os em ecrãs pequenos) */}
+          <div className="l-nav-mobile-actions">
+            <Link to="/login" className="l-nav-link" onClick={() => setMobileOpen(false)}>
+              {t.nav.login}
+            </Link>
+            <Link to="/login" className="l-btn l-btn-primary" onClick={() => setMobileOpen(false)}>
+              {t.nav.cta} <span className="l-btn-arrow">→</span>
+            </Link>
           </div>
         </div>
 
@@ -102,6 +147,8 @@ export function Navbar() {
           className={`l-nav-burger${mobileOpen ? ' is-open' : ''}`}
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-label={t.nav.menuLabel}
+          aria-expanded={mobileOpen}
+          aria-controls="manugent-nav-links"
         >
           <span /><span /><span />
         </button>

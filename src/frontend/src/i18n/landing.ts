@@ -20,6 +20,9 @@ export interface LandingTranslations {
     desc: string
     ctaPrimary: string
     ctaSecondary: string
+    ctaAi?: string
+    trustStrong?: string
+    trustRest?: string
     perks: { title: string; desc: string }[]
     cards: {
       orders: { label: string; sub: string }
@@ -37,6 +40,15 @@ export interface LandingTranslations {
   }
   companies: {
     label: string
+  }
+  modules?: {
+    badge: string
+    titleLine1: string
+    titleGradient: string
+    desc: string
+    stepsTitle: string
+    modulesTitle: string
+    cta: string
   }
   features: {
     badge: string
@@ -70,6 +82,9 @@ export interface LandingTranslations {
     ctaTitle: string
     ctaDesc: string
     ctaButton: string
+    localModeNotice?: string
+    retry?: string
+    newChat?: string
   }
   pricingPage: {
     badge: string
@@ -117,6 +132,13 @@ export interface LandingTranslations {
     errorMessage: string
     disclaimer: string
     close: string
+    copy?: string
+    copied?: string
+    retry?: string
+    newChat?: string
+    tryDemo?: string
+    localMode?: string
+    suggestions?: string[]
   }
   cookies: {
     title: string
@@ -124,6 +146,16 @@ export interface LandingTranslations {
     accept: string
     reject: string
     policyLinkText: string
+    settings?: string
+    hideSettings?: string
+    save?: string
+    close?: string
+    essential?: string
+    essentialDesc?: string
+    analytics?: string
+    analyticsDesc?: string
+    marketing?: string
+    marketingDesc?: string
   }
   cta: {
     titleLine1: string
@@ -191,6 +223,9 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       desc: 'ManuGent é o agente inteligente de manutenção industrial: CMMS, base de conhecimento e técnico sénior digital — tudo numa plataforma que aprende com a sua equipa.',
       ctaPrimary: 'Começar grátis',
       ctaSecondary: 'Ver funcionalidades',
+      ctaAi: 'Falar com o agente IA',
+      trustStrong: 'Equipas de manutenção em Portugal, Espanha e Brasil',
+      trustRest: 'usam o ManuGent todos os dias',
       perks: [
         { title: 'Seguro e confiável', desc: 'Dados protegidos' },
         { title: 'Implementação rápida', desc: 'Em poucos dias' },
@@ -206,17 +241,26 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       },
     },
     stats: {
-      trustTitle: 'Confiado por equipas',
-      trustSub: 'em todo o mundo',
+      trustTitle: 'Números reais da plataforma',
+      trustSub: 'atualizados a partir da base de dados',
       items: [
-        { label: 'Utilizadores ativos' },
-        { label: 'Ordens de serviço' },
-        { label: 'Satisfação dos clientes' },
-        { label: 'Redução de custos' },
+        { label: 'OTs concluídas' },
+        { label: 'Equipamentos geridos' },
+        { label: 'Taxa de conclusão' },
+        { label: 'MTTR médio' },
       ],
     },
     companies: {
       label: 'Empresas que confiam na ManuGent',
+    },
+    modules: {
+      badge: 'Módulos',
+      titleLine1: 'Do pedido ao indicador,',
+      titleGradient: 'sem saltar de ferramenta',
+      desc: 'Cada módulo funciona sozinho, mas juntos cobrem o ciclo completo de manutenção — com o agente IA a acompanhar cada passo.',
+      stepsTitle: 'Como funciona, em 4 passos',
+      modulesTitle: 'Tudo incluído na plataforma',
+      cta: 'Ver todas as funcionalidades',
     },
     features: {
       badge: 'Plataforma',
@@ -407,13 +451,34 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       errorMessage: 'Não foi possível obter resposta agora. Tenta novamente ou contacta-nos através da página de Contacto.',
       disclaimer: 'Assistente de IA para dúvidas sobre o produto ManuGent.',
       close: 'Fechar',
+      copy: 'Copiar',
+      copied: 'Copiado',
+      retry: 'Tentar de novo',
+      newChat: 'Nova conversa',
+      tryDemo: 'Experimentar o agente técnico completo',
+      localMode: 'Base de conhecimento local',
+      suggestions: [
+        'O que é o ManuGent?',
+        'Como funciona o agente de IA?',
+        'Quanto tempo demora a implementação?',
+      ],
     },
     cookies: {
       title: 'A tua privacidade',
-      message: 'Usamos cookies para melhorar a tua experiência, analisar o tráfego do site e personalizar conteúdo. Ao continuar, aceitas a nossa utilização de cookies.',
+      message: 'Usamos cookies essenciais para o site funcionar. Com o teu consentimento, usamos também cookies analíticos e de marketing.',
       accept: 'Aceitar todos',
-      reject: 'Rejeitar não essenciais',
+      reject: 'Só essenciais',
       policyLinkText: 'Política de Cookies',
+      settings: 'Personalizar',
+      hideSettings: 'Ocultar opções',
+      save: 'Guardar preferências',
+      close: 'Fechar',
+      essential: 'Essenciais',
+      essentialDesc: 'Necessários para o funcionamento do site e da sessão. Não podem ser desativados.',
+      analytics: 'Analíticos',
+      analyticsDesc: 'Ajudam-nos a perceber como o site é usado, com dados agregados e anónimos.',
+      marketing: 'Marketing',
+      marketingDesc: 'Permitem conteúdo e comunicações mais relevantes para ti.',
     },
     cta: {
       titleLine1: 'Pronto para transformar',
@@ -483,6 +548,9 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       desc: 'ManuGent is the intelligent industrial maintenance agent: CMMS, knowledge base and digital senior technician — all in one platform that learns with your team.',
       ctaPrimary: 'Start for free',
       ctaSecondary: 'See features',
+      ctaAi: 'Talk to the AI agent',
+      trustStrong: 'Maintenance teams across Portugal, Spain and Brazil',
+      trustRest: 'use ManuGent every day',
       perks: [
         { title: 'Safe and reliable', desc: 'Protected data' },
         { title: 'Fast deployment', desc: 'In just a few days' },
@@ -498,17 +566,26 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       },
     },
     stats: {
-      trustTitle: 'Trusted by teams',
-      trustSub: 'around the world',
+      trustTitle: 'Real numbers from the platform',
+      trustSub: 'updated straight from the database',
       items: [
-        { label: 'Active users' },
-        { label: 'Work orders' },
-        { label: 'Customer satisfaction' },
-        { label: 'Cost reduction' },
+        { label: 'Work orders closed' },
+        { label: 'Assets managed' },
+        { label: 'Completion rate' },
+        { label: 'Average MTTR' },
       ],
     },
     companies: {
       label: 'Companies that trust ManuGent',
+    },
+    modules: {
+      badge: 'Modules',
+      titleLine1: 'From request to insight,',
+      titleGradient: 'without switching tools',
+      desc: 'Each module works on its own, but together they cover the full maintenance cycle — with the AI agent alongside every step.',
+      stepsTitle: 'How it works, in 4 steps',
+      modulesTitle: 'Everything included in the platform',
+      cta: 'See all features',
     },
     features: {
       badge: 'Platform',
@@ -699,13 +776,34 @@ export const landingTranslations: Record<Language, LandingTranslations> = {
       errorMessage: 'Couldn\u2019t get a reply right now. Please try again or reach us through the Contact page.',
       disclaimer: 'AI assistant for questions about the ManuGent product.',
       close: 'Close',
+      copy: 'Copy',
+      copied: 'Copied',
+      retry: 'Try again',
+      newChat: 'New conversation',
+      tryDemo: 'Try the full technical agent',
+      localMode: 'Local knowledge base',
+      suggestions: [
+        'What is ManuGent?',
+        'How does the AI agent work?',
+        'How long does implementation take?',
+      ],
     },
     cookies: {
       title: 'Your privacy',
-      message: 'We use cookies to improve your experience, analyze site traffic and personalize content. By continuing, you agree to our use of cookies.',
+      message: 'We use essential cookies to keep the site working. With your consent, we also use analytics and marketing cookies.',
       accept: 'Accept all',
-      reject: 'Reject non-essential',
+      reject: 'Essential only',
       policyLinkText: 'Cookie Policy',
+      settings: 'Customise',
+      hideSettings: 'Hide options',
+      save: 'Save preferences',
+      close: 'Close',
+      essential: 'Essential',
+      essentialDesc: 'Required for the site and session to work. These cannot be disabled.',
+      analytics: 'Analytics',
+      analyticsDesc: 'Help us understand how the site is used, with aggregated and anonymous data.',
+      marketing: 'Marketing',
+      marketingDesc: 'Allow for more relevant content and communications.',
     },
     cta: {
       titleLine1: 'Ready to transform',

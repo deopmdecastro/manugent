@@ -24,6 +24,9 @@ import { PrivacyPage } from './pages/static/PrivacyPage'
 import { TermsPage } from './pages/static/TermsPage'
 import { GdprPage } from './pages/static/GdprPage'
 import { CookiesPage } from './pages/static/CookiesPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { ScrollToTop } from './components/ScrollToTop'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { LanguageProvider } from './contexts/LanguageContext'
 import { CookieConsent } from './components/landing/CookieConsent'
@@ -33,6 +36,8 @@ export function App() {
     <ThemeProvider>
       <LanguageProvider>
         <BrowserRouter>
+          <ScrollToTop />
+          <ErrorBoundary>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/landing" element={<LandingPage />} />
@@ -61,8 +66,9 @@ export function App() {
             <Route path="/superadmin" element={<SuperAdminPage />} />
             <Route path="/admin-empresa" element={<EmpresaAdminPage />} />
             <Route path="/react/index.html" element={<Navigate to="/landing" replace />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </ErrorBoundary>
           <CookieConsent />
         </BrowserRouter>
       </LanguageProvider>

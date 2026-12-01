@@ -36,6 +36,10 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [lightPreview, setLightPreview] = useState(false)
   const [redirectTo, setRedirectTo] = useState('/app/')
+  // Perfil de demonstração selecionado (o pill "superadmin"/"admin" nunca
+  // destacava porque o estado era derivado do email e esses emails não
+  // coincidiam com as contas reais da BD).
+  const [selectedRole, setSelectedRole] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,7 +59,9 @@ export function LoginPage() {
     }
   }
 
-  const activeRole = ROLES.find(r => email === r.email)?.key
+  // Mantém o pill ativo sincronizado também quando o utilizador escreve o email
+  const matchedRole = ROLES.find(r => r.email === email.trim().toLowerCase())?.key
+  const activeRole = selectedRole ?? matchedRole
 
   return (
     <div className="auth-page" data-theme={lightPreview ? 'light' : 'dark'}>
@@ -131,7 +137,13 @@ export function LoginPage() {
                   role="tab"
                   aria-selected={activeRole === r.key}
                   className={`auth-role-pill ${activeRole === r.key ? 'is-active' : ''}`}
-                  onClick={() => { setEmail(r.email); setPassword('Demo@2026'); setRedirectTo(r.key === 'superadmin' ? '/superadmin' : r.key === 'admin' ? '/admin-empresa' : '/app/') }}
+                  onClick={() => {
+                    setSelectedRole(r.key)
+                    setError('')
+                    setEmail(r.email)
+                    setPassword('Demo@2026')
+                    setRedirectTo(r.key === 'superadmin' ? '/superadmin' : r.key === 'admin' ? '/admin-empresa' : '/app/')
+                  }}
                 >
                   <i className={`fas ${r.icon}`} /> {r.label}
                 </button>

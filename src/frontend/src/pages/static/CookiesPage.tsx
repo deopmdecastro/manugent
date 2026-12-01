@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { StaticPageLayout } from '../../components/static/StaticPageLayout'
+import { COOKIE_SETTINGS_EVENT } from '../../components/landing/CookieConsent'
 
 export function CookiesPage() {
   return (
@@ -35,8 +36,21 @@ export function CookiesPage() {
 
       <h2>Como gerir cookies</h2>
       <p>
-        Podes gerir ou desativar cookies através das definições do teu navegador. Nota que desativar
-        cookies essenciais pode afetar o funcionamento correto da plataforma.
+        Podes rever ou alterar o teu consentimento a qualquer momento — sem teres de procurar nas
+        definições do navegador. As tuas escolhas ficam guardadas neste dispositivo.
+      </p>
+      <p>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT))}
+        >
+          Gerir preferências de cookies
+        </button>
+      </p>
+      <p>
+        Também podes gerir ou desativar cookies através das definições do teu navegador. Nota que
+        desativar cookies essenciais pode afetar o funcionamento correto da plataforma.
       </p>
 
       <h2>Mais informação</h2>

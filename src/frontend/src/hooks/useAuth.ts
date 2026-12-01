@@ -87,10 +87,12 @@ function persist(user: User | null, token?: string) {
         role: user.role,
       }
       localStorage.setItem('mg_data', JSON.stringify(existingData))
-      // Create session token for legacy dashboard
-      const seed = Date.now() + '-' + Math.random().toString(36).slice(2)
-      const token = 'mg-session-' + btoa(seed).replace(/=+$/, '')
-      localStorage.setItem('mg_auth_token', token)
+      /* Partilha o JWT real com o dashboard legado (/app), que o usa em
+         Authorization: Bearer. Antes era gerado um token falso "mg-session-…"
+         e todas as chamadas /api/* do legado devolviam 401. */
+      const legacyToken = token || sessionStorage.getItem(TOKEN_KEY) || ''
+      if (legacyToken) localStorage.setItem('mg_auth_token', legacyToken)
+      else localStorage.removeItem('mg_auth_token')
     } catch { /* ignore bridge errors */ }
   } else {
     localStorage.removeItem('mg_auth_token')

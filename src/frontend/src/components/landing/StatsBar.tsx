@@ -8,28 +8,32 @@ function useStatMeta() {
   const realStats = useRealStats()
 
   if (realStats) {
-    // Valores reais: total de OTs, equipamentos ativos, % concluídas, uptime fixo de marketing
+    // Valores reais da API: OTs concluídas, equipamentos, % de conclusão e MTTR
     const totalOt = realStats.workOrders.total || 1
     const pctConcluidas = Math.min(99, Math.round((realStats.workOrders.completed / totalOt) * 100))
+    /* Cada número tem de corresponder ao rótulo (antes somava OTs + equipamentos
+       e mostrava esse total como "utilizadores"). Ordem dos rótulos em
+       t.stats.items: OTs concluídas · Equipamentos · Taxa de conclusão · MTTR. */
     return [
-      { value: realStats.workOrders.total + realStats.equipment.active, prefix: '+', suffix: '' },
-      { value: realStats.equipment.total, prefix: '+', suffix: '' },
-      { value: pctConcluidas || 0, prefix: '+', suffix: '%' },
-      { value: 32, prefix: '-', suffix: '%' }, // benefício de redução de custos (valor de marketing)
+      { value: realStats.workOrders.completed, prefix: '', suffix: '' },
+      { value: realStats.equipment.total, prefix: '', suffix: '' },
+      { value: pctConcluidas || 0, prefix: '', suffix: '%' },
+      { value: realStats.period?.mttrHours || 0, prefix: '', suffix: 'h' },
     ]
   }
 
   return [
-    { value: 0, prefix: '+', suffix: '' },
-    { value: 0, prefix: '+', suffix: '' },
-    { value: 0, prefix: '+', suffix: '%' },
-    { value: 0, prefix: '-', suffix: '%' },
+    { value: 0, prefix: '', suffix: '' },
+    { value: 0, prefix: '', suffix: '' },
+    { value: 0, prefix: '', suffix: '%' },
+    { value: 0, prefix: '', suffix: 'h' },
   ]
 }
 
 // Portuguese/European thousands grouping: 2500 -> "2.500", 15000 -> "15.000"
 function formatPt(n: number): string {
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  const rounded = Math.round(Number(n) || 0)
+  return rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
 function AnimatedCounter({ value, prefix, suffix, label }: { value: number; prefix: string; suffix: string; label: string }) {

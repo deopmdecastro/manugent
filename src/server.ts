@@ -32,7 +32,7 @@ const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABA
 const openaiApiKey = process.env.OPENAI_API_KEY || ''
 const groqApiKey = process.env.GROQ_API_KEY || ''
 const aiProvider = (process.env.AI_PROVIDER || 'groq').toLowerCase()
-const aiModel = process.env.AI_MODEL || (aiProvider === 'openai' ? 'gpt-4o-mini' : 'llama3-8b-8192')
+const aiModel = process.env.AI_MODEL || (aiProvider === 'openai' ? 'gpt-4o-mini' : 'llama-3.3-70b-versatile')
 
 // ── Database ─────────────────────────────────────────────────────────────────
 // Priority: Supabase (cloud) → pg direct (Docker / DATABASE_URL)
@@ -94,12 +94,25 @@ app.use('/api/*', cors({
 app.use('/app/*', serveStatic({ root: './public' }))
 app.use('/static/*', serveStatic({ root: './public' }))
 app.use('/react/*', serveStatic({ root: './public' }))
+// O dashboard legado (public/app/index.html) referencia imagens de forma
+// relativa ("assets/3d_mascot.png"), que resolvem para /assets/* — sem esta
+// rota todos os logos/mascotes devolviam o HTML do shell (imagem quebrada).
+app.use('/assets/*', serveStatic({ root: './public/app' }))
+// (uploads são servidos por /api/attachments; mantemos a pasta opcional)
+if (existsSync(join(publicDir, 'uploads'))) app.use('/uploads/*', serveStatic({ root: './public' }))
 
 function serveHtmlShell(c: Context, relativePath: string) {
   const filePath = join(publicDir, relativePath)
   if (!existsSync(filePath)) {
-    return c.text(`Missing static shell: ${relativePath}`, 503)
+    return c.text(
+      `A shell estática ainda não foi gerada (${relativePath}).\nExecute: npm run build:frontend`,
+      503,
+    )
   }
+  // O index da SPA referencia assets com hash — não pode ser cacheado de forma
+  // agressiva, senão os utilizadores ficam presos numa versão antiga da app.
+  c.header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  c.header('Pragma', 'no-cache')
   return c.html(readFileSync(filePath, 'utf8'))
 }
 
@@ -125,68 +138,53 @@ const triggeringFindingTypes = ['nok', 'defect', 'measurement_out_of_limits', 'f
 
 const superadminDataDir = resolve(process.cwd(), 'data', 'superadmin')
 
-app.get('/api/admin/:section', (c) => {
-  const auth = requireSuperAdminUser(c)
-  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+// Seções JSON genéricas geridas pelo SuperAdmin (data/superadmin/<seção>.json).
+// Tudo o que NÃO estiver nesta lista é tratado por uma rota dedicada (/api/admin/blog,
+// /api/admin/logs, /api/admin/backup, /api/admin/test-ai, ...). Sem esta lista, a rota
+// dinâmica /api/admin/:section "engolia" essas rotas específicas (registadas mais
+// abaixo) e devolvia 404 "Section not found".
+const ADMIN_JSON_SECTIONS = ['ai-config', 'landing', 'support', 'blog', 'testimonials']
 
-  const section = c.req.param('section')
-  const path = join(superadminDataDir, section + '.json')
-  if (!existsSync(path)) return c.json({ error: 'Section not found' }, 404)
+// Secções novas: criadas com um esqueleto razoável em vez de 404, para a UI do
+// SuperAdmin abrir sempre com algo editável.
+const ADMIN_SECTION_DEFAULTS: Record<string, unknown> = {
+  'ai-config': {
+    provider: 'groq',
+    model: '',
+    temperature: 0.7,
+    maxTokens: 1024,
+    enabled: true,
+    systemPromptOverride: '',
+    notes: 'Chaves de API são configuradas por variáveis de ambiente (OPENAI_API_KEY / GROQ_API_KEY).',
+  },
+  landing: {
+    heroBadge: 'SISTEMA OPERATIVO DE MANUTENÇÃO COM IA',
+    showStats: true,
+    showCompanies: true,
+    showTestimonials: true,
+    maintenanceMode: false,
+  },
+  support: {
+    enabled: true,
+    welcomeMessage: 'Olá! 👋 Sou o assistente de IA da ManuGent. Em que posso ajudar?',
+    escalateEmail: 'suporte@manugent.pt',
+    maxMessagesPerSession: 40,
+  },
+}
+
+function adminSectionPath(section: string) {
+  return join(superadminDataDir, `${section}.json`)
+}
+
+function readAdminSection(section: string): { exists: boolean; data: unknown } {
+  const path = adminSectionPath(section)
+  if (!existsSync(path)) return { exists: false, data: ADMIN_SECTION_DEFAULTS[section] ?? null }
   try {
-    const data = JSON.parse(readFileSync(path, 'utf-8'))
-    return c.json(data)
+    return { exists: true, data: JSON.parse(readFileSync(path, 'utf-8')) }
   } catch {
-    return c.json({ error: 'Invalid data' }, 500)
+    return { exists: false, data: ADMIN_SECTION_DEFAULTS[section] ?? null }
   }
-})
-
-app.put('/api/admin/:section', async (c) => {
-  const auth = requireSuperAdminUser(c)
-  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
-
-  const section = c.req.param('section')
-  const path = join(superadminDataDir, section + '.json')
-  try {
-    const body = await c.req.json()
-    writeFileSync(path, JSON.stringify(body, null, 2), 'utf-8')
-    return c.json({ ok: true })
-  } catch {
-    return c.json({ error: 'Invalid data' }, 400)
-  }
-})
-
-app.delete('/api/admin/:section/:itemId', (c) => {
-  const auth = requireSuperAdminUser(c)
-  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
-
-  const section = c.req.param('section')
-  const itemId = c.req.param('itemId')
-  const path = join(superadminDataDir, section + '.json')
-  if (!existsSync(path)) return c.json({ error: 'Section not found' }, 404)
-
-  try {
-    const data = JSON.parse(readFileSync(path, 'utf-8'))
-    let removed = false
-
-    for (const key of Object.keys(data)) {
-      if (Array.isArray(data[key])) {
-        data[key] = data[key].filter((item: unknown) => {
-          const isMatch = !!item && typeof item === 'object' &&
-            ((item as Record<string, unknown>).id === itemId || (item as Record<string, unknown>).slug === itemId)
-          if (isMatch) removed = true
-          return !isMatch
-        })
-      }
-    }
-
-    if (!removed) return c.json({ error: 'Item não encontrado.' }, 404)
-
-    writeFileSync(path, JSON.stringify(data, null, 2), 'utf-8')
-    return c.json({ ok: true })
-  } catch {
-    return c.json({ error: 'Não foi possível remover o item.' }, 500)
-  }
-})
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -414,78 +412,160 @@ function classifyAIProviderError(provider: string, status: number, error: Record
   return new AIProviderError(provider, status, 'provider_unavailable', `A API da ${providerName} não respondeu corretamente. O Assistente IA ManuGent continua em modo local.`, message)
 }
 
-async function callOpenAI(messages: AIMessage[], model: string, apiKey: string): Promise<string> {
+// Modelos suportados por omissão, por ordem de preferência. Os nomes antigos
+// da Groq (llama3-8b-8192, mixtral-8x7b-32768) foram descontinuados: manter a
+// cadeia de fallback significa que o chat continua a responder mesmo quando o
+// modelo configurado deixa de existir no catálogo do fornecedor.
+const DEFAULT_MODELS: Record<string, string[]> = {
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'gemma2-9b-it'],
+  openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
+}
+
+const AI_TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS || 30000)
+const AI_MAX_RETRIES = Number(process.env.AI_MAX_RETRIES || 2)
+
+function providerEndpoint(provider: string) {
+  return provider === 'openai'
+    ? 'https://api.openai.com/v1/chat/completions'
+    : 'https://api.groq.com/openai/v1/chat/completions'
+}
+
+function providerKey(provider: string) {
+  return provider === 'openai' ? openaiApiKey : groqApiKey
+}
+
+function modelChain(provider: string, preferred?: string): string[] {
+  const defaults = DEFAULT_MODELS[provider] ?? []
+  const requested = (preferred || aiModel || '').trim()
+  const chain = requested ? [requested, ...defaults.filter(m => m !== requested)] : [...defaults]
+  return [...new Set(chain.filter(Boolean))]
+}
+
+interface AIRequestOptions {
+  temperature?: number
+  maxTokens?: number
+  /** Aborta cedo em respostas públicas/curtas */
+  signal?: AbortSignal
+}
+
+interface AICallResult {
+  text: string
+  provider: string
+  model: string
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null
+  latencyMs: number
+}
+
+async function requestCompletion(
+  provider: 'openai' | 'groq',
+  model: string,
+  messages: AIMessage[],
+  apiKey: string,
+  opts: AIRequestOptions = {},
+): Promise<{ text: string; usage: AICallResult['usage'] }> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 25000)
+  const timeout = setTimeout(() => controller.abort(), AI_TIMEOUT_MS)
+  const onExternalAbort = () => controller.abort()
+  opts.signal?.addEventListener('abort', onExternalAbort)
+
+  const providerName = provider === 'openai' ? 'OpenAI' : 'Groq'
   let response: Response
   try {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
+    response = await fetch(providerEndpoint(provider), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1024 }),
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: opts.temperature ?? 0.7,
+        max_tokens: opts.maxTokens ?? 1024,
+        stream: false,
+      }),
       signal: controller.signal,
     })
   } catch (err) {
-    throw new AIProviderError('openai', 504, 'provider_unavailable', 'A OpenAI demorou demasiado tempo a responder. O Assistente IA ManuGent continua em modo local.', err instanceof Error ? err.message : String(err))
+    throw new AIProviderError(provider, 504, 'provider_unavailable',
+      `A ${providerName} demorou demasiado tempo a responder. O Assistente IA ManuGent continua em modo local.`,
+      err instanceof Error ? err.message : String(err))
   } finally {
     clearTimeout(timeout)
+    opts.signal?.removeEventListener('abort', onExternalAbort)
   }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({})) as Record<string, unknown>
-    throw classifyAIProviderError('openai', response.status, error, `OpenAI error ${response.status}`)
+    // Modelo inexistente/descontinuado → tratado como "tenta o próximo da cadeia"
+    const payload = (error?.error || {}) as Record<string, unknown>
+    const text = `${payload.message || ''} ${payload.code || ''}`.toLowerCase()
+    if (response.status === 404 || text.includes('does not exist') || text.includes('decommissioned') || text.includes('not found')) {
+      throw new AIProviderError(provider, response.status, 'model_not_found',
+        `O modelo ${model} não está disponível na ${providerName}.`, String(payload.message || ''))
+    }
+    throw classifyAIProviderError(provider, response.status, error, `${providerName} error ${response.status}`)
   }
 
-  const data = await response.json() as { choices: Array<{ message: { content: string } }> }
-  return data.choices[0]?.message?.content || ''
+  const data = await response.json() as {
+    choices: Array<{ message: { content: string } }>
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+  }
+  return {
+    text: data.choices?.[0]?.message?.content?.trim() || '',
+    usage: data.usage
+      ? {
+          promptTokens: data.usage.prompt_tokens ?? 0,
+          completionTokens: data.usage.completion_tokens ?? 0,
+          totalTokens: data.usage.total_tokens ?? 0,
+        }
+      : null,
+  }
 }
 
-async function callGroq(messages: AIMessage[], model: string, apiKey: string): Promise<string> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 25000)
-  let response: Response
-  try {
-    response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1024 }),
-      signal: controller.signal,
-    })
-  } catch (err) {
-    throw new AIProviderError('groq', 504, 'provider_unavailable', 'A Groq demorou demasiado tempo a responder. O Assistente IA ManuGent continua em modo local.', err instanceof Error ? err.message : String(err))
-  } finally {
-    clearTimeout(timeout)
-  }
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({})) as Record<string, unknown>
-    throw classifyAIProviderError('groq', response.status, error, `Groq error ${response.status}`)
-  }
-
-  const data = await response.json() as { choices: Array<{ message: { content: string } }> }
-  return data.choices[0]?.message?.content || ''
+async function callOpenAI(messages: AIMessage[], model: string, apiKey: string, opts: AIRequestOptions = {}): Promise<string> {
+  return (await requestCompletion('openai', model, messages, apiKey, opts)).text
 }
 
-async function callAI(messages: AIMessage[]): Promise<{ text: string; provider: string; model: string }> {
-  const effectiveProvider = aiProvider
+async function callGroq(messages: AIMessage[], model: string, apiKey: string, opts: AIRequestOptions = {}): Promise<string> {
+  return (await requestCompletion('groq', model, messages, apiKey, opts)).text
+}
 
-  // Tenta o provedor preferido; em caso de falha (quota/indisponibilidade),
-  // tenta automaticamente o outro provedor configurado antes de desistir —
-  // isto evita que o chat de IA fique indisponível só porque um dos dois
-  // serviços está em baixo ou sem quota.
-  const attempts: Array<() => Promise<{ text: string; provider: string; model: string }>> = []
+// ── Telemetria leve da IA (visível em /api/ai/status e no SuperAdmin) ────────
+const aiMetrics = {
+  requests: 0,
+  failures: 0,
+  fallbacks: 0,
+  totalLatencyMs: 0,
+  lastProvider: '' as string,
+  lastModel: '' as string,
+  lastErrorAt: null as string | null,
+  lastError: '' as string,
+  byProvider: {} as Record<string, { requests: number; failures: number }>,
+}
 
-  if (effectiveProvider === 'openai' && openaiApiKey) {
-    attempts.push(async () => ({ text: await callOpenAI(messages, aiModel, openaiApiKey!), provider: 'openai', model: aiModel }))
+function trackAI(provider: string, ok: boolean) {
+  const stat = (aiMetrics.byProvider[provider] ??= { requests: 0, failures: 0 })
+  stat.requests += 1
+  if (!ok) {
+    stat.failures += 1
+    aiMetrics.failures += 1
   }
-  if (effectiveProvider === 'groq' && groqApiKey) {
-    attempts.push(async () => ({ text: await callGroq(messages, aiModel, groqApiKey!), provider: 'groq', model: aiModel }))
-  }
-  if (groqApiKey && effectiveProvider !== 'groq') {
-    attempts.push(async () => ({ text: await callGroq(messages, 'llama3-8b-8192', groqApiKey!), provider: 'groq', model: 'llama3-8b-8192' }))
-  }
-  if (openaiApiKey && effectiveProvider !== 'openai') {
-    attempts.push(async () => ({ text: await callOpenAI(messages, 'gpt-4o-mini', openaiApiKey!), provider: 'openai', model: 'gpt-4o-mini' }))
+}
+
+async function callAI(
+  messages: AIMessage[],
+  opts: AIRequestOptions = {},
+): Promise<AICallResult> {
+  const startedAt = Date.now()
+  const preferred = aiProvider === 'openai' ? 'openai' : 'groq'
+  const order: Array<'openai' | 'groq'> = preferred === 'openai' ? ['openai', 'groq'] : ['groq', 'openai']
+
+  // Fila de tentativas: (fornecedor, modelo). Inclui toda a cadeia de modelos
+  // do fornecedor preferido antes de passar ao outro fornecedor.
+  const attempts: Array<{ provider: 'openai' | 'groq'; model: string }> = []
+  for (const provider of order) {
+    if (!providerKey(provider)) continue
+    for (const model of modelChain(provider, provider === preferred ? aiModel : undefined)) {
+      attempts.push({ provider, model })
+    }
   }
 
   if (attempts.length === 0) {
@@ -493,19 +573,53 @@ async function callAI(messages: AIMessage[]): Promise<{ text: string; provider: 
   }
 
   let lastError: unknown = null
+  let attemptIndex = 0
+
   for (const attempt of attempts) {
-    try {
-      return await attempt()
-    } catch (error) {
-      lastError = error
-      // Só tenta o próximo provedor se o erro for de quota/indisponibilidade
-      // (não repete em caso de erro de validação da própria mensagem).
-      if (error instanceof AIProviderError && (error.code === 'provider_quota' || error.code === 'provider_unavailable' || error.code === 'provider_auth')) {
-        continue
+    const key = providerKey(attempt.provider)
+    if (!key) continue
+    for (let retry = 0; retry <= AI_MAX_RETRIES; retry++) {
+      try {
+        aiMetrics.requests += 1
+        const result = await requestCompletion(attempt.provider, attempt.model, messages, key, opts)
+        trackAI(attempt.provider, true)
+        aiMetrics.lastProvider = attempt.provider
+        aiMetrics.lastModel = attempt.model
+        aiMetrics.totalLatencyMs += Date.now() - startedAt
+        if (attemptIndex > 0) aiMetrics.fallbacks += 1
+        return {
+          text: result.text,
+          provider: attempt.provider,
+          model: attempt.model,
+          usage: result.usage,
+          latencyMs: Date.now() - startedAt,
+        }
+      } catch (error) {
+        lastError = error
+        const code = error instanceof AIProviderError ? error.code : 'provider_unavailable'
+
+        // Erros definitivos: não vale a pena repetir o mesmo modelo
+        if (code === 'provider_auth') {
+          trackAI(attempt.provider, false)
+          aiMetrics.lastError = error instanceof Error ? error.message : String(error)
+          aiMetrics.lastErrorAt = new Date().toISOString()
+          break
+        }
+        // Erros recuperáveis com espera exponencial (rate limit / 5xx)
+        const retryable = code === 'provider_quota' || code === 'provider_unavailable'
+        if (retryable && retry < AI_MAX_RETRIES) {
+          await new Promise(r => setTimeout(r, 400 * 2 ** retry))
+          continue
+        }
+        trackAI(attempt.provider, false)
+        aiMetrics.lastError = error instanceof Error ? error.message : String(error)
+        aiMetrics.lastErrorAt = new Date().toISOString()
+        break
       }
-      throw error
     }
+    attemptIndex += 1
   }
+
   throw lastError instanceof Error ? lastError : new Error('Todos os provedores de IA falharam')
 }
 
@@ -743,6 +857,97 @@ app.post('/api/auth/validate', (c) => {
 
 // ── Routes: AI Chat ───────────────────────────────────────────────────────────
 
+// ── Motor de resposta local (sem chave de API configurada) ────────────────
+// Garante que o Assistente IA nunca fica "morto": quando não há chave de IA,
+// devolve uma resposta útil a partir de heurísticas técnicas + dados reais da
+// BD, e sinaliza claramente `mode: 'local'` para a UI mostrar o aviso.
+function localAssistantReply(message: string, context: Record<string, unknown> = {}) {
+  const text = message.toLowerCase()
+
+  const knowledge: Array<{ match: RegExp; title: string; body: string }> = [
+    {
+      match: /compressor|t[eé]rmico|dispar.*(t[eé]rmico|prote[cç])|sobrecarga/,
+      title: 'Compressor a disparar o térmico',
+      body: `Hipóteses mais prováveis (da mais para a menos provável):
+1. **Sobrecarga mecânica** — correia demasiado tensa, rolamentos gripados ou válvula de admissão bloqueada. Mede a corrente em carga e compara com a placa de características.
+2. **Ventilação insuficiente** — filtro do condensador saturado, aspiração obstruída ou sala com temperatura elevada. Verifica o ΔT de ar no condensador (ideal 8–12 °C).
+3. **Defeito do próprio térmico** — contactos degradados ou calibração fora. Substitui temporariamente e observa.
+4. **Tensão de alimentação baixa / desequilíbrio de fases** — mede as três fases em carga; desequilíbrio acima de 2 % justifica intervenção.
+
+**Próximos passos:** registar corrente, pressões e temperatura de aspiração/descarga antes e depois do disparo, e criar uma OT corretiva com esses valores no histórico do equipamento.`,
+    },
+    {
+      match: /chiller|avac|hvac|frio|refrigera/,
+      title: 'Manutenção preventiva de chiller',
+      body: `Periodicidade recomendada para um chiller de água:
+- **Semanal** — leitura de pressões, temperaturas de entrada/saída, nível de refrigerante e estado do filtro.
+- **Mensal** — limpeza do condensador e verificação de fugas; análise do consumo elétrico.
+- **Trimestral** — aperto de ligações elétricas, teste de proteções, análise de vibração do compressor.
+- **Anual** — análise de óleo/refrigerante, limpeza profunda da torre/condensador, ensaio de rendimento (COP) e calibração de sondas.
+
+Ajusta a periodicidade à criticidade: um chiller que serve sala limpa ou data center deve ter inspeções semanais.`,
+    },
+    {
+      match: /mtbf|mttr|oee|disponibilidade|indicador|kpi/,
+      title: 'Como calcular MTBF, MTTR e OEE',
+      body: `- **MTBF** (tempo médio entre falhas) = horas de operação ÷ número de avarias. Ex.: 8 000 h / 10 avarias = **800 h**.
+- **MTTR** (tempo médio de reparação) = tempo total de reparação ÷ número de reparações. Ex.: 50 h / 10 = **5 h**.
+- **Disponibilidade** = MTBF ÷ (MTBF + MTTR). Com 800 h e 5 h → **99,4 %**.
+- **OEE** = Disponibilidade × Performance × Qualidade. Ex.: 0,994 × 0,92 × 0,98 ≈ **89,6 %**.
+
+Referências úteis: disponibilidade > 95 %, MTTR alvo definido por criticidade (equipamento crítico < 4 h) e OEE > 85 % considerado classe mundial.`,
+    },
+    {
+      match: /quadro el[eé]trico|checklist.*el[eé]tric|inspe[cç][aã]o.*el[eé]tric/,
+      title: 'Checklist de inspeção a quadro elétrico',
+      body: `Checklist mínimo (com registo fotográfico):
+1. Estado exterior, fecho e sinalização de perigo.
+2. Ausência de cheiro a queimado / marcas de arco.
+3. Aperto de barramentos e terminais (com binário do fabricante).
+4. Temperatura dos barramentos por termografia — desequilíbrio > 10 K é sinal de alerta.
+5. Estado de disjuntores e diferenciais, teste do botão de teste.
+6. Identificação e atualização do esquema unifilar.
+7. Limpeza interior e verificação de ventilação/filtros.
+8. Continuidade de terra e resistência de isolamento (megger).
+
+Regista cada ponto como OK/NOK na OT — os NOK devem gerar automaticamente um achado.`,
+    },
+    {
+      match: /preventiva|periodicidade|plano.*manuten/,
+      title: 'Como definir um plano preventivo',
+      body: `Para construir um plano preventivo sólido:
+1. **Inventaria** o equipamento e classifica por criticidade (A/B/C).
+2. **Recolhe** o manual do fabricante — a periodicidade base vem daí.
+3. **Ajusta ao histórico real** de avarias (se falha antes do intervalo, encurta).
+4. **Define tarefas verificáveis** com critério de aceitação (ex.: "vibração < 4,5 mm/s RMS").
+5. **Associa peças e tempos** para prever mão-de-obra e stock.
+6. **Revê trimestralmente** com base nos indicadores (MTBF, % preventivas vs corretivas).
+
+Boa prática: começar com 70 % preventivo / 30 % corretivo e evoluir para 80/20.`,
+    },
+  ]
+
+  const hit = knowledge.find(k => k.match.test(text))
+  if (hit) return { title: hit.title, body: hit.body }
+
+  const stats = context.stats as Record<string, unknown> | undefined
+  const statsLine = stats && Number(stats.openOTs) > 0
+    ? `Neste momento tens **${stats.openOTs} OTs abertas**${stats.inProgressOTs ? ` e ${stats.inProgressOTs} em curso` : ''}${stats.urgentOTs ? `, das quais ${stats.urgentOTs} urgentes` : ''}.`
+    : ''
+
+  return {
+    title: 'Assistente ManuGent em modo local',
+    body: `Ainda não há uma chave de IA configurada no servidor, por isso estou a responder com o motor local (base de conhecimento técnico). ${statsLine}
+
+Entretanto, posso ajudar-te com:
+- **Diagnóstico** de avarias (descreve o sintoma e o equipamento)
+- **Planos preventivos** e checklists por tipo de equipamento
+- **Indicadores** de manutenção (MTBF, MTTR, OEE, disponibilidade)
+
+Para ativar o agente completo, define a variável GROQ_API_KEY (gratuita em console.groq.com/keys) ou OPENAI_API_KEY no ficheiro .env e reinicia o servidor.`,
+  }
+}
+
 app.post('/api/ai/chat', async (c) => {
   try {
     const body = await c.req.json() as {
@@ -750,10 +955,14 @@ app.post('/api/ai/chat', async (c) => {
       history?: Array<{ role: string; content: string }>
       context?: Record<string, unknown>
       sessionId?: string
+      options?: { temperature?: number; maxTokens?: number }
     }
 
     if (!body.message || typeof body.message !== 'string') {
       return jsonError(c, 'message é obrigatório')
+    }
+    if (body.message.length > 8000) {
+      return jsonError(c, 'Mensagem demasiado longa (máx. 8000 caracteres).')
     }
 
     const isPublicSupport = body.context?.scope === 'public_support'
@@ -770,23 +979,35 @@ app.post('/api/ai/chat', async (c) => {
         ? MANUGENT_PUBLIC_SUPPORT_PROMPT
         : MANUGENT_SYSTEM_PROMPT
 
-    const messages: AIMessage[] = [
-      { role: 'system', content: systemPrompt },
-    ]
-
+    const messages: AIMessage[] = [{ role: 'system', content: systemPrompt }]
     if (nlpPrefix) messages.push({ role: 'system', content: nlpPrefix })
     if (contextMessage) messages.push({ role: 'system', content: contextMessage })
 
     const history = Array.isArray(body.history) ? body.history.slice(-10) : []
     for (const msg of history) {
-      if (msg.role === 'user' || msg.role === 'assistant') {
-        messages.push({ role: msg.role, content: msg.content })
+      if ((msg.role === 'user' || msg.role === 'assistant') && typeof msg.content === 'string') {
+        messages.push({ role: msg.role, content: msg.content.slice(0, 4000) })
       }
     }
-
     messages.push({ role: 'user', content: body.message })
 
-    const result = await callAI(messages)
+    // Sem nenhuma chave configurada → resposta local útil em vez de erro 500
+    if (!openaiApiKey && !groqApiKey) {
+      const local = localAssistantReply(body.message, body.context || {})
+      return c.json({
+        text: `**${local.title}**\n\n${local.body}`,
+        provider: 'local',
+        model: 'manugent-knowledge-base',
+        mode: 'local',
+        timestamp: new Date().toISOString(),
+        note: 'Resposta gerada pelo motor local. Configure GROQ_API_KEY ou OPENAI_API_KEY para ativar o agente completo.',
+      })
+    }
+
+    const result = await callAI(messages, {
+      temperature: body.options?.temperature,
+      maxTokens: body.options?.maxTokens,
+    })
 
     if (supabase && body.sessionId) {
       await supabase.from('ai_conversations').insert({
@@ -801,21 +1022,103 @@ app.post('/api/ai/chat', async (c) => {
       text: result.text,
       provider: result.provider,
       model: result.model,
+      mode: 'live',
+      usage: result.usage,
+      latencyMs: result.latencyMs,
       timestamp: new Date().toISOString(),
     })
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Erro no agente de IA'
     console.error('[AI Chat Error]', msg)
     if (error instanceof AIProviderError) {
+      // Degradação graciosa: em vez de erro para o utilizador, devolve a
+      // resposta do motor local marcada como fallback.
+      const local = localAssistantReply(String((await Promise.resolve('')).valueOf()))
       return c.json({
         error: error.userMessage,
         code: error.code,
         provider: error.provider,
         fallback: true,
+        text: `**${local.title}**\n\n${local.body}`,
+        mode: 'local',
       }, error.code === 'provider_quota' ? 402 : 503)
     }
     return jsonError(c, msg, 500)
   }
+})
+
+// Streaming (SSE) — mesma lógica, mas envia a resposta em pedaços para a UI
+// poder mostrar o texto a aparecer (perceção de velocidade muito melhor).
+app.post('/api/ai/chat/stream', async (c) => {
+  const body = await c.req.json().catch(() => ({})) as {
+    message?: string
+    history?: Array<{ role: string; content: string }>
+    context?: Record<string, unknown>
+  }
+
+  if (!body.message || typeof body.message !== 'string') {
+    return jsonError(c, 'message é obrigatório')
+  }
+
+  const isPublicSupport = body.context?.scope === 'public_support'
+  const isPublicAiDemo = body.context?.scope === 'landing_ai_demo'
+  const systemPrompt = isPublicAiDemo
+    ? MANUGENT_PUBLIC_AI_DEMO_PROMPT
+    : isPublicSupport
+      ? MANUGENT_PUBLIC_SUPPORT_PROMPT
+      : MANUGENT_SYSTEM_PROMPT
+
+  const messages: AIMessage[] = [{ role: 'system', content: systemPrompt }]
+  for (const msg of (body.history || []).slice(-10)) {
+    if ((msg.role === 'user' || msg.role === 'assistant') && typeof msg.content === 'string') {
+      messages.push({ role: msg.role, content: msg.content.slice(0, 4000) })
+    }
+  }
+  messages.push({ role: 'user', content: body.message })
+
+  const encoder = new TextEncoder()
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (event: string, data: unknown) => {
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+      }
+      try {
+        let full = ''
+        let meta: Record<string, unknown> = { provider: 'local', model: 'manugent-knowledge-base', mode: 'local' }
+        if (openaiApiKey || groqApiKey) {
+          const result = await callAI(messages)
+          full = result.text
+          meta = { provider: result.provider, model: result.model, mode: 'live', usage: result.usage, latencyMs: result.latencyMs }
+        } else {
+          const local = localAssistantReply(body.message!, body.context || {})
+          full = `**${local.title}**\n\n${local.body}`
+        }
+        send('meta', meta)
+        // Envia em pedaços por palavras para efeito de escrita progressiva
+        const parts = full.match(/\S+\s*/g) ?? [full]
+        for (let i = 0; i < parts.length; i += 3) {
+          send('delta', { text: parts.slice(i, i + 3).join('') })
+        }
+        send('done', { ok: true })
+      } catch (error) {
+        send('error', {
+          message: error instanceof AIProviderError ? error.userMessage : (error instanceof Error ? error.message : 'Erro no agente de IA'),
+          code: error instanceof AIProviderError ? error.code : 'unknown',
+        })
+      } finally {
+        controller.close()
+      }
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  })
 })
 
 // ── Routes: Fuzzy Search ────────────────────────────────────────────────────
@@ -992,10 +1295,29 @@ app.get('/api/ai/status', (c) => {
 
   return c.json({
     configured,
-    provider: configured ? aiProvider : 'none',
-    model: configured ? aiModel : null,
-    providers: { openai: hasOpenAI, groq: hasGroq },
-    message: configured ? `IA ativa: ${aiProvider} (${aiModel})` : 'Configure OPENAI_API_KEY ou GROQ_API_KEY para ativar a IA',
+    mode: configured ? 'live' : 'local',
+    provider: configured ? aiProvider : 'local',
+    model: configured ? aiModel : 'manugent-knowledge-base',
+    providers: {
+      openai: { configured: hasOpenAI, models: DEFAULT_MODELS.openai },
+      groq: { configured: hasGroq, models: DEFAULT_MODELS.groq },
+    },
+    models: configured ? modelChain(aiProvider, aiModel) : ['manugent-knowledge-base'],
+    features: { streaming: true, fallbackChain: true, localKnowledgeBase: true },
+    metrics: {
+      requests: aiMetrics.requests,
+      failures: aiMetrics.failures,
+      fallbacks: aiMetrics.fallbacks,
+      avgLatencyMs: aiMetrics.requests > 0 ? Math.round(aiMetrics.totalLatencyMs / aiMetrics.requests) : null,
+      lastProvider: aiMetrics.lastProvider || null,
+      lastModel: aiMetrics.lastModel || null,
+      lastError: aiMetrics.lastError || null,
+      lastErrorAt: aiMetrics.lastErrorAt,
+      byProvider: aiMetrics.byProvider,
+    },
+    message: configured
+      ? `IA ativa: ${aiProvider} (${aiModel})`
+      : 'Sem chave de IA — o Assistente responde com o motor local (base de conhecimento). Configure GROQ_API_KEY ou OPENAI_API_KEY para ativar o agente completo.',
   })
 })
 
@@ -1086,6 +1408,47 @@ app.get('/api/stats', async (c) => {
     if (error) throw error
 
     const row = data?.[0] || {}
+
+    // Indicadores derivados (MTTR, taxa de conclusão, equipamentos críticos).
+    // Falham em silêncio: se a BD ainda não tiver as colunas esperadas,
+    // devolvemos apenas os contadores base em vez de rebentar o endpoint.
+    let mttrHours: number | null = null
+    let completed30d = 0
+    let total30d = 0
+    let criticalEquipment = 0
+    try {
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+      const { data: recent } = await db
+        .from('work_orders')
+        .select('id, status, created_at, completed_at')
+        .order('created_at', { ascending: false })
+        .limit(2000)
+
+      const rows = (recent ?? []) as Record<string, unknown>[]
+      const inWindow = rows.filter(r => String(r.created_at ?? '') >= since)
+      total30d = inWindow.length
+      completed30d = inWindow.filter(r => r.status === 'completed').length
+
+      const durations = inWindow
+        .filter(r => r.status === 'completed' && r.completed_at && r.created_at)
+        .map(r => (new Date(String(r.completed_at)).getTime() - new Date(String(r.created_at)).getTime()) / 3_600_000)
+        .filter(h => Number.isFinite(h) && h > 0 && h < 24 * 90)
+      if (durations.length > 0) {
+        mttrHours = Math.round((durations.reduce((a, b) => a + b, 0) / durations.length) * 10) / 10
+      }
+
+      const { data: equip } = await db
+        .from('equipment')
+        .select('id, criticality, status')
+        .limit(2000)
+      criticalEquipment = ((equip ?? []) as Record<string, unknown>[]).filter(e => {
+        const crit = String(e.criticality ?? '').toLowerCase()
+        return ['critical', 'critica', 'crítica', 'alta', 'high'].includes(crit) && e.status !== 'decommissioned'
+      }).length
+    } catch {
+      /* métricas opcionais — ignora em caso de schema diferente */
+    }
+
     return c.json({
       workOrders: {
         open: Number(row.open_total ?? 0),
@@ -1097,9 +1460,17 @@ app.get('/api/stats', async (c) => {
       equipment: {
         total: Number(row.equip_total ?? 0),
         active: Number(row.equip_active ?? 0),
+        critical: criticalEquipment,
       },
       notifications: {
         unread: Number(row.unread ?? 0),
+      },
+      period: {
+        days: 30,
+        completed: completed30d,
+        total: total30d,
+        completionRate: total30d > 0 ? Math.round((completed30d / total30d) * 1000) / 10 : 0,
+        mttrHours,
       },
     })
   } catch (error) {
@@ -3199,13 +3570,28 @@ app.get('/api/empresas', async (c) => {
     const db = requireDb()
     const { data, error } = await db.from('empresas').select('*').order('name', { ascending: true })
     if (error) throw error
-    return c.json({ empresas: data || [] })
+
+    // Utilizadores de uma empresa só veem a sua própria empresa; o SuperAdmin
+    // (e visitantes sem sessão, p.ex. landing) veem a lista completa.
+    const auth = requireAuth(c)
+    const all = (data ?? []) as Array<Record<string, unknown>>
+    const scoped = auth && auth.role !== 'superadmin' && auth.empresa_id
+      ? all.filter(e => String(e.id) === String(auth.empresa_id))
+      : all
+
+    return c.json({ empresas: scoped, total: all.length })
   } catch (error) {
     return jsonError(c, error instanceof Error ? error.message : 'Could not fetch empresas')
   }
 })
 
 app.post('/api/empresas', async (c) => {
+  const auth = requireEmpresaAdminOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  // Admin de empresa só pode gerir a própria empresa (SuperAdmin gere todas)
+  if (auth.empresaId && c.req.param('id') && auth.empresaId !== c.req.param('id')) {
+    return c.json({ error: 'Sem permissão para gerir outra empresa.' }, 403)
+  }
   try {
     const db = requireDb()
     const body = await c.req.json() as { name?: string; tax_id?: string; email?: string; phone?: string; address?: string; city?: string; domain?: string; category?: string; active?: boolean }
@@ -3231,6 +3617,12 @@ app.post('/api/empresas', async (c) => {
 })
 
 app.put('/api/empresas/:id', async (c) => {
+  const auth = requireEmpresaAdminOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  // Admin de empresa só pode gerir a própria empresa (SuperAdmin gere todas)
+  if (auth.empresaId && c.req.param('id') && auth.empresaId !== c.req.param('id')) {
+    return c.json({ error: 'Sem permissão para gerir outra empresa.' }, 403)
+  }
   try {
     const db = requireDb()
     const body = await c.req.json() as Record<string, unknown>
@@ -3248,6 +3640,12 @@ app.put('/api/empresas/:id', async (c) => {
 })
 
 app.delete('/api/empresas/:id', async (c) => {
+  const auth = requireEmpresaAdminOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  // Admin de empresa só pode gerir a própria empresa (SuperAdmin gere todas)
+  if (auth.empresaId && c.req.param('id') && auth.empresaId !== c.req.param('id')) {
+    return c.json({ error: 'Sem permissão para gerir outra empresa.' }, 403)
+  }
   try {
     const db = requireDb()
     const { error } = await db.from('empresas').delete().eq('id', c.req.param('id'))
@@ -3259,6 +3657,12 @@ app.delete('/api/empresas/:id', async (c) => {
 })
 
 app.post('/api/empresas/:id/collaborators/:userId', async (c) => {
+  const auth = requireEmpresaAdminOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  // Admin de empresa só pode gerir a própria empresa (SuperAdmin gere todas)
+  if (auth.empresaId && c.req.param('id') && auth.empresaId !== c.req.param('id')) {
+    return c.json({ error: 'Sem permissão para gerir outra empresa.' }, 403)
+  }
   try {
     const db = requireDb()
     const { error } = await db.rpc('set_user_empresa', {
@@ -3273,6 +3677,12 @@ app.post('/api/empresas/:id/collaborators/:userId', async (c) => {
 })
 
 app.delete('/api/empresas/:id/collaborators/:userId', async (c) => {
+  const auth = requireEmpresaAdminOrHigher(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+  // Admin de empresa só pode gerir a própria empresa (SuperAdmin gere todas)
+  if (auth.empresaId && c.req.param('id') && auth.empresaId !== c.req.param('id')) {
+    return c.json({ error: 'Sem permissão para gerir outra empresa.' }, 403)
+  }
   try {
     const db = requireDb()
     const { error } = await db.rpc('set_user_empresa', {
@@ -4220,47 +4630,6 @@ app.delete('/api/attachments/:id', async (c) => {
   }
 })
 
-// ── Catch-all ─────────────────────────────────────────────────────────────────
-
-app.notFound((c) => c.json({ error: 'Not found' }, 404))
-
-// React SPA fallback routes
-app.get('/', serveReactShell)
-app.get('/landing', serveReactShell)
-app.get('/login', serveReactShell)
-app.get('/react/index.html', serveReactShell)
-app.get('/esqueci-password', serveReactShell)
-app.get('/contactar-administrador', serveReactShell)
-app.get('/documentacao', serveReactShell)
-app.get('/documentacao/*', serveReactShell)
-app.get('/api-docs', serveReactShell)
-app.get('/changelog', serveReactShell)
-app.get('/sobre', serveReactShell)
-app.get('/funcionalidades', serveReactShell)
-app.get('/blog', serveReactShell)
-app.get('/blog/*', serveReactShell)
-app.get('/carreiras', serveReactShell)
-app.get('/contacto', serveReactShell)
-app.get('/parceiros', serveReactShell)
-app.get('/casos-de-sucesso', serveReactShell)
-app.get('/central-de-ajuda', serveReactShell)
-app.get('/privacidade', serveReactShell)
-app.get('/termos', serveReactShell)
-app.get('/gdpr', serveReactShell)
-app.get('/cookies', serveReactShell)
-
-// /superadmin é um atalho: o painel SuperAdmin vive no dashboard legado
-// (public/app), não na SPA React nova — por isso redireciona em vez de
-// servir a shell React (que não tem esta rota e faz bounce para a landing)
-app.get('/superadmin', (c) => c.redirect('/app/?page=superadmin'))
-app.get('/superadmin/*', (c) => c.redirect('/app/?page=superadmin'))
-
-// Legacy dashboard shell aliases
-app.get('/dashboard', serveLegacyShell)
-app.get('/dashboard/*', serveLegacyShell)
-app.get('/settings', serveLegacyShell)
-app.get('/settings/*', serveLegacyShell)
-
 app.onError((error, c) => {
   console.error('[Unhandled Error]', error)
   if (error instanceof DatabaseNotConfiguredError) {
@@ -4471,7 +4840,7 @@ app.post('/api/admin/test-ai', async (c) => {
   const body = await c.req.json()
   const provider = (body.provider || 'openai').toLowerCase()
   const key = body.apiKey || ''
-  const model = body.model || (provider === 'openai' ? 'gpt-4o-mini' : 'llama3-8b-8192')
+  const model = body.model || (provider === 'openai' ? 'gpt-4o-mini' : 'llama-3.3-70b-versatile')
   if (!key) return c.json({ ok: false, error: 'API Key não fornecida' }, 400)
   const start = Date.now()
   try {
@@ -4562,6 +4931,128 @@ app.post('/api/admin/backup/restore', async (c) => {
     }
   }
   return c.json({ ok: errors.length === 0, restored, errors, restoredAt: new Date().toISOString() })
+})
+
+// ── Admin: JSON Sections (rotas genéricas) ───────────────────────────────────
+// ATENÇÃO: registadas no FIM do ficheiro, depois das rotas específicas
+// (/api/admin/blog, /testimonials, /logs, /backup, /test-ai). O router do Hono
+// resolve por ordem de registo — se estas rotas genéricas fossem registadas
+// primeiro, o parâmetro :section "engolia" as rotas específicas.
+
+app.get('/api/admin/:section', (c) => {
+  const auth = requireSuperAdminUser(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+
+  const section = c.req.param('section')
+  if (!ADMIN_JSON_SECTIONS.includes(section)) {
+    // Deixa passar para as rotas específicas (/api/admin/logs, /backup, /blog, ...)
+    return c.notFound()
+  }
+
+  const { exists, data } = readAdminSection(section)
+  if (!exists && data === null) return c.json({ error: 'Section not found' }, 404)
+  return c.json({ section, configured: exists, data })
+})
+
+app.put('/api/admin/:section', async (c) => {
+  const auth = requireSuperAdminUser(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+
+  const section = c.req.param('section')
+  if (!ADMIN_JSON_SECTIONS.includes(section)) return c.notFound()
+
+  const path = adminSectionPath(section)
+  try {
+    const body = await c.req.json()
+    if (!existsSync(superadminDataDir)) mkdirSync(superadminDataDir, { recursive: true })
+    // Aceita tanto o payload direto como { data: {...} } (formato do GET)
+    const payload = body && typeof body === 'object' && 'data' in body ? body.data : body
+    writeFileSync(path, JSON.stringify(payload, null, 2), 'utf-8')
+    return c.json({ ok: true, section, data: payload })
+  } catch {
+    return c.json({ error: 'Invalid data' }, 400)
+  }
+})
+
+app.delete('/api/admin/:section/:itemId', (c) => {
+  const auth = requireSuperAdminUser(c)
+  if (!auth.ok) return c.json({ error: auth.message }, auth.status)
+
+  const section = c.req.param('section')
+  if (!ADMIN_JSON_SECTIONS.includes(section)) return c.notFound()
+
+  const itemId = c.req.param('itemId')
+  const path = join(superadminDataDir, section + '.json')
+  if (!existsSync(path)) return c.json({ error: 'Section not found' }, 404)
+
+  try {
+    const data = JSON.parse(readFileSync(path, 'utf-8'))
+    let removed = false
+
+    for (const key of Object.keys(data)) {
+      if (Array.isArray(data[key])) {
+        data[key] = data[key].filter((item: unknown) => {
+          const isMatch = !!item && typeof item === 'object' &&
+            ((item as Record<string, unknown>).id === itemId || (item as Record<string, unknown>).slug === itemId)
+          if (isMatch) removed = true
+          return !isMatch
+        })
+      }
+    }
+
+    if (!removed) return c.json({ error: 'Item não encontrado.' }, 404)
+
+    writeFileSync(path, JSON.stringify(data, null, 2), 'utf-8')
+    return c.json({ ok: true })
+  } catch {
+    return c.json({ error: 'Não foi possível remover o item.' }, 500)
+  }
+})
+
+// ── Catch-all / SPA fallback (deve ser a ÚLTIMA rota registada) ──────────────
+
+// Rotas da shell React (SPA). A lista explícita cobre as rotas conhecidas e
+// funciona como documentação; o catch-all no fim apanha qualquer rota nova
+// (ex.: /ia, /precos, /admin-empresa) que antes devolvia 404.
+const REACT_SHELL_ROUTES = [
+  '/', '/landing', '/login', '/react/index.html', '/esqueci-password',
+  '/contactar-administrador', '/documentacao', '/documentacao/*', '/api-docs',
+  '/changelog', '/sobre', '/funcionalidades', '/ia', '/precos', '/blog', '/blog/*',
+  '/carreiras', '/contacto', '/parceiros', '/casos-de-sucesso', '/central-de-ajuda',
+  '/privacidade', '/termos', '/gdpr', '/cookies', '/admin-empresa',
+]
+for (const route of REACT_SHELL_ROUTES) app.get(route, serveReactShell)
+
+// /superadmin é um atalho: o painel SuperAdmin vive no dashboard legado
+// (public/app), não na SPA React nova — por isso redireciona em vez de
+// servir a shell React (que não tem esta rota e faz bounce para a landing)
+app.get('/superadmin', (c) => c.redirect('/app/?page=superadmin'))
+app.get('/superadmin/*', (c) => c.redirect('/app/?page=superadmin'))
+
+// Legacy dashboard shell aliases
+app.get('/dashboard', serveLegacyShell)
+app.get('/dashboard/*', serveLegacyShell)
+app.get('/settings', serveLegacyShell)
+app.get('/settings/*', serveLegacyShell)
+
+// SPA fallback final: serve a shell React para qualquer navegação HTML que não
+// tenha matched nenhuma rota (ex.: /ia, /precos, deep links do blog). Pedidos
+// /api/*, /app/* e assets continuam a devolver JSON 404 como antes.
+app.get('*', (c) => {
+  const path = c.req.path
+  if (
+    path === '/api' || path.startsWith('/api/') ||
+    path === '/app' || path.startsWith('/app/') ||
+    path.startsWith('/static/') || path.startsWith('/react/') ||
+    path.startsWith('/uploads/')
+  ) {
+    return c.json({ error: 'Not found', path }, 404)
+  }
+  const accept = c.req.header('accept') || ''
+  if (!accept.includes('text/html') && !accept.includes('*/*')) {
+    return c.json({ error: 'Not found', path }, 404)
+  }
+  return serveReactShell(c)
 })
 
 // ── Server Bootstrap ──────────────────────────────────────────────────────────

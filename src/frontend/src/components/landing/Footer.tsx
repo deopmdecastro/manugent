@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
+import { COOKIE_SETTINGS_EVENT } from './CookieConsent'
 
 const FOOTER_HREFS = [
   ['/funcionalidades', '/landing#pricing', '/documentacao', '/api-docs', '/changelog'],
@@ -49,11 +50,25 @@ export function Footer() {
           {groups.map(group => (
             <div className="l-footer-column" key={group.title}>
               <h4>{group.title}</h4>
-              {group.links.map(link => (
-                link.href.startsWith('/') && !link.href.includes('#')
+              {group.links.map(link => {
+                // "Cookies" reabre o painel de consentimento em vez de navegar:
+                // é o comportamento esperado (e exigido pelo RGPD).
+                if (link.href === '/cookies') {
+                  return (
+                    <button
+                      key={link.label}
+                      type="button"
+                      className="l-footer-link-btn"
+                      onClick={() => window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT))}
+                    >
+                      {link.label}
+                    </button>
+                  )
+                }
+                return link.href.startsWith('/') && !link.href.includes('#')
                   ? <Link to={link.href} key={link.label}>{link.label}</Link>
                   : <a href={link.href} key={link.label}>{link.label}</a>
-              ))}
+              })}
             </div>
           ))}
         </div>

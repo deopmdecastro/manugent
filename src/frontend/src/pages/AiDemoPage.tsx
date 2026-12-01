@@ -1,89 +1,44 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { apiClient } from '../services/apiClient'
 import { Navbar } from '../components/landing/Navbar'
 import { Footer } from '../components/landing/Footer'
-
-type ChatMessage = { role: 'user' | 'assistant'; content: string }
-type ChatResponse = { text: string; provider: string; model: string; timestamp: string }
-
-function getOrCreateSessionId(): string {
-  const key = 'manugent-ai-demo-session'
-  try {
-    const existing = window.sessionStorage.getItem(key)
-    if (existing) return existing
-    const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `ai-demo-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    window.sessionStorage.setItem(key, id)
-    return id
-  } catch {
-    return `ai-demo-${Date.now()}`
-  }
-}
+import { ChatMarkdown, useAiChat } from '../components/chat/useAiChat'
 
 export function AiDemoPage() {
   const { t } = useLanguage()
   const { theme } = useTheme()
   const page = t.aiPage
 
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [input, setInput] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
-  const sessionIdRef = useRef<string>('')
+  const chat = useAiChat({
+    scope: 'landing_ai_demo',
+    sessionKey: 'manugent-ai-demo-session',
+    storageKey: 'manugent-ai-demo-history',
+  })
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    sessionIdRef.current = getOrCreateSessionId()
   }, [])
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-  }, [messages, loading])
-
-  const sendMessage = async (text: string) => {
-    const message = text.trim()
-    if (!message || loading) return
-
-    const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: message }]
-    setMessages(nextMessages)
-    setInput('')
-    setLoading(true)
-    setError(false)
-
-    try {
-      const response = await apiClient<ChatResponse>('/api/ai/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          message,
-          history: nextMessages.slice(-10),
-          context: { scope: 'landing_ai_demo' },
-          sessionId: sessionIdRef.current,
-        }),
-      })
-      setMessages(current => [...current, { role: 'assistant', content: response.text }])
-    } catch {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [chat.messages, chat.sending])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      sendMessage(input)
+      void chat.send()
     }
   }
 
   const handleSuggestion = (text: string) => {
-    inputRef.current?.focus()
-    sendMessage(text)
+    // preventScroll: sem isto o browser faz scroll para o textarea e o topo do
+    // chat sai da viewport quando o utilizador clica numa sugestão.
+    inputRef.current?.focus({ preventScroll: true })
+    void chat.send(text)
   }
 
   return (
@@ -131,7 +86,7 @@ export function AiDemoPage() {
                   key={s}
                   className="ai-demo-chip"
                   onClick={() => handleSuggestion(s)}
-                  disabled={loading}
+                  disabled={chat.sending}
                 >
                   {s}
                 </button>
@@ -145,23 +100,50 @@ export function AiDemoPage() {
             <div className="ai-demo-chat-header-icon"><i className="fas fa-robot" /></div>
             <div className="ai-demo-chat-header-copy">
               <strong>{page.chatTitle}</strong>
-              <span>{page.chatSubtitle}</span>
+              <span>
+                <span className={`ai-demo-status ai-demo-status-${chat.mode ?? 'idle'}`} aria-hidden="true" />
+                {chat.mode === 'local'
+                  ? (page.localModeNotice ?? 'Base de conhecimento local — configure a chave de IA para o agente completo')
+                  : page.chatSubtitle}
+              </span>
             </div>
+            {chat.messages.length > 0 && (
+              <button type="button" className="ai-demo-clear" onClick={chat.clear} title={page.newChat ?? 'Nova conversa'}>
+                <i className="fas fa-rotate-left" />
+              </button>
+            )}
           </div>
 
           <div className="ai-demo-chat-body" ref={listRef}>
-            <div className="l-support-msg l-support-msg-assistant">{page.welcomeMessage}</div>
-            {messages.map((m, i) => (
-              <div key={i} className={`l-support-msg l-support-msg-${m.role}`}>{m.content}</div>
+            <div className="l-support-msg l-support-msg-assistant">
+              <ChatMarkdown text={page.welcomeMessage} />
+            </div>
+
+            {chat.messages.map(m => (
+              <div key={m.id} className={`l-support-msg l-support-msg-${m.role}${m.failed ? ' is-failed' : ''}`}>
+                {m.role === 'assistant'
+                  ? (m.content ? <ChatMarkdown text={m.content} /> : null)
+                  : m.content}
+              </div>
             ))}
-            {loading && (
+
+            {chat.sending && (
               <div className="l-support-msg l-support-msg-assistant l-support-msg-thinking">
                 <span className="l-support-dot" />
                 <span className="l-support-dot" />
                 <span className="l-support-dot" />
+                <em>{page.thinking}</em>
               </div>
             )}
-            {error && <div className="l-support-msg l-support-msg-error">{page.errorMessage}</div>}
+
+            {chat.error && (
+              <div className="l-support-msg l-support-msg-error">
+                <ChatMarkdown text={chat.error} />
+                <button type="button" className="l-support-retry" onClick={() => void chat.retry()}>
+                  <i className="fas fa-rotate-right" /> {page.retry ?? 'Tentar de novo'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="ai-demo-chat-footer">
@@ -170,19 +152,21 @@ export function AiDemoPage() {
                 ref={inputRef}
                 className="l-support-input"
                 placeholder={page.inputPlaceholder}
-                value={input}
-                onChange={e => setInput(e.target.value)}
+                value={chat.input}
+                onChange={e => chat.setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 rows={2}
+                maxLength={2000}
+                aria-label={page.inputPlaceholder}
               />
               <button
                 type="button"
                 className="l-support-send"
-                onClick={() => sendMessage(input)}
-                disabled={loading || !input.trim()}
+                onClick={() => void chat.send()}
+                disabled={chat.sending || !chat.input.trim()}
                 aria-label={page.send}
               >
-                <i className="fas fa-paper-plane" />
+                <i className={chat.sending ? 'fas fa-spinner fa-spin' : 'fas fa-paper-plane'} />
               </button>
             </div>
             <p className="l-support-disclaimer">{page.disclaimer}</p>

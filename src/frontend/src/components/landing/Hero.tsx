@@ -36,15 +36,23 @@ export function Hero() {
             <Link to="/login" className="l-btn l-btn-primary l-btn-lg">
               {t.hero.ctaPrimary} <span className="l-btn-arrow">→</span>
             </Link>
-            <Link to="/funcionalidades" className="l-btn l-btn-ghost">
-              {t.hero.ctaSecondary}
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" />
-                <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" />
-                <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" />
-                <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" />
-              </svg>
+            <Link to="/ia" className="l-btn l-btn-ghost">
+              <i className="fas fa-robot" aria-hidden="true" />
+              {t.hero.ctaAi ?? 'Falar com o agente IA'}
             </Link>
+          </div>
+
+          {/* Prova social rápida */}
+          <div className="l-hero-trust">
+            <div className="l-hero-avatars" aria-hidden="true">
+              {['A', 'M', 'J', 'S'].map(letter => (
+                <span key={letter} className="l-hero-avatar">{letter}</span>
+              ))}
+            </div>
+            <span>
+              <strong>{t.hero.trustStrong ?? 'Equipas de manutenção em 3 países'}</strong>{' '}
+              {t.hero.trustRest ?? 'já usam o ManuGent todos os dias'}
+            </span>
           </div>
 
           {/* Perks */}
@@ -131,7 +139,9 @@ function HeroVisual() {
         <img src="/app/assets/3d_mascot.png" alt="ManuGent AI Robot" />
       </div>
 
-      {/* ── Floating Cards ── */}
+      {/* ── Cartões flutuantes: só 3 no desktop (os outros valores já aparecem
+              na barra de estatísticas), para deixar de ficar cortados nas
+              margens do layout e de tapar o robot. ── */}
       <FloatingCard
         pos="top-left"
         label={cards.orders.label}
@@ -149,36 +159,12 @@ function HeroVisual() {
         color="#34d399"
       />
       <FloatingCard
-        pos="mid-left"
+        pos="bottom-left"
         label={cards.assets.label}
         value={String(equipTotal)}
         sub={cards.assets.sub}
         icon="box"
         color="#fbbf24"
-      />
-      <FloatingCard
-        pos="mid-right"
-        label={cards.ai.label}
-        value="24"
-        sub={cards.ai.sub}
-        icon="brain"
-        color="#c084fc"
-      />
-      <FloatingCard
-        pos="bottom-left"
-        label={cards.inventory.label}
-        value={inventoryUnits.toLocaleString('pt-PT')}
-        sub={cards.inventory.sub}
-        icon="inventory"
-        color="#fb923c"
-      />
-      <FloatingCard
-        pos="bottom-right"
-        label={cards.savings.label}
-        value={reducaoCustos}
-        sub={cards.savings.sub}
-        icon="money"
-        color="#38bdf8"
       />
 
       {/* ── Connecting Lines (SVG) ── */}
@@ -194,12 +180,9 @@ function HeroVisual() {
           </linearGradient>
         </defs>
         {/* Lines from robot center to each card, matching the tightened cluster */}
-        <path d="M300 298 Q214 188 126 94" stroke="url(#lineGrad1)" strokeWidth="1.5" strokeDasharray="4 7" opacity="0.42" />
-        <path d="M300 298 Q395 188 505 94" stroke="url(#lineGrad2)" strokeWidth="1.5" strokeDasharray="4 7" opacity="0.42" />
-        <path d="M300 298 Q178 266 82 248" stroke="url(#lineGrad1)" strokeWidth="1.35" strokeDasharray="4 7" opacity="0.36" />
-        <path d="M300 298 Q425 266 518 248" stroke="url(#lineGrad2)" strokeWidth="1.35" strokeDasharray="4 7" opacity="0.36" />
-        <path d="M300 298 Q204 372 112 418" stroke="url(#lineGrad1)" strokeWidth="1.35" strokeDasharray="4 7" opacity="0.34" />
-        <path d="M300 298 Q392 372 510 418" stroke="url(#lineGrad2)" strokeWidth="1.35" strokeDasharray="4 7" opacity="0.34" />
+        <path d="M300 298 Q214 188 138 108" stroke="url(#lineGrad1)" strokeWidth="1.5" strokeDasharray="4 7" opacity="0.42" />
+        <path d="M300 298 Q395 188 462 108" stroke="url(#lineGrad2)" strokeWidth="1.5" strokeDasharray="4 7" opacity="0.42" />
+        <path d="M300 298 Q204 372 138 430" stroke="url(#lineGrad1)" strokeWidth="1.35" strokeDasharray="4 7" opacity="0.34" />
       </svg>
     </div>
   )
@@ -210,12 +193,12 @@ type CardPos = 'top-left' | 'top-right' | 'mid-left' | 'mid-right' | 'bottom-lef
 type CardIcon = 'check' | 'tool' | 'box' | 'brain' | 'inventory' | 'money'
 
 const CARD_POSITIONS: Record<CardPos, { top: string; left?: string; right?: string; rotate: string }> = {
-  'top-left':     { top: '4%',  left: '12%', rotate: '5deg' },
-  'top-right':    { top: '4%',  right: '2%', rotate: '-4deg' },
-  'mid-left':     { top: '29%', left: '5%', rotate: '1deg' },
-  'mid-right':    { top: '29%', right: '1%', rotate: '-1deg' },
-  'bottom-left':  { top: '55%', left: '7%', rotate: '-4deg' },
-  'bottom-right': { top: '55%', right: '2%', rotate: '5deg' },
+  'top-left':     { top: '6%',  left: '2%',  rotate: '4deg' },
+  'top-right':    { top: '6%',  right: '2%', rotate: '-4deg' },
+  'mid-left':     { top: '40%', left: '0%',  rotate: '1deg' },
+  'mid-right':    { top: '40%', right: '0%', rotate: '-1deg' },
+  'bottom-left':  { top: '74%', left: '2%',  rotate: '-3deg' },
+  'bottom-right': { top: '74%', right: '2%', rotate: '3deg' },
 }
 
 function FloatingCard({ pos, label, value, sub, icon, color }: {

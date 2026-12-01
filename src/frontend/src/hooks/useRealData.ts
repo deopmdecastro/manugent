@@ -19,9 +19,17 @@ export interface RealStats {
   equipment: {
     total: number
     active: number
+    critical?: number
   }
   notifications: {
     unread: number
+  }
+  period?: {
+    days: number
+    completed: number
+    total: number
+    completionRate: number
+    mttrHours: number | null
   }
 }
 

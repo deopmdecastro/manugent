@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ManuGent — Agente IA de Manutenção</title>
-  <link rel="icon" type="image/png" href="assets/icon_manugent.png">
-  <link rel="apple-touch-icon" href="assets/icon_manugent.png">
+  <link rel="icon" type="image/png" href="/app/assets/icon_manugent.png">
+  <link rel="apple-touch-icon" href="/app/assets/icon_manugent.png">
   <meta name="theme-color" content="#0a0a1a">
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
@@ -32,7 +32,7 @@
       --surface-hover-strong: rgba(255,255,255,0.1);
 
       /* ── Layout ── */
-      --sidebar-width: 232px;
+      --sidebar-width: 276px;
       --sidebar-collapsed-width: 76px;
 
       /* ── Accent colors ── */
@@ -189,13 +189,15 @@
     }
     .sidebar-item {
       display: flex; align-items: center; gap: 10px;
-      padding: 10px 16px; border-radius: 8px;
+      padding: 10px 10px 10px 16px; border-radius: 8px;
       cursor: pointer; transition: all 0.2s;
-      color: var(--text-secondary); font-size: 14px;
+      color: var(--text-secondary); font-size: 13.5px;
       min-height: 42px;
       position: relative;
       white-space: nowrap;
+      letter-spacing: -0.01em;
     }
+    .sidebar-item i { flex: 0 0 18px; }
     .sidebar-item:hover { background: var(--surface-hover); color: var(--text-primary); }
     .sidebar-item.active { background: var(--surface-hover-strong); color: var(--accent-light); }
     .sidebar-item.active::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 60%; border-radius: 0 3px 3px 0; background: linear-gradient(180deg, #818CF8, #C4B5FD); box-shadow: 0 0 12px rgba(129,140,248,0.6); }
@@ -211,7 +213,14 @@
       text-overflow: ellipsis;
       transition: opacity 0.18s ease, width 0.22s ease;
       white-space: nowrap;
+      min-width: 0;
     }
+    /* O item "Ordens de Trabalho" é o mais longo da navegação; com o badge de
+       contagem ao lado cortava a meio ("Ordens d…"). Damos folga ao rótulo. */
+    #nav-ots .sidebar-label { flex: 1 1 auto; min-width: 0; }
+    #nav-ots #ot-count-badge { flex: 0 0 auto; margin-left: 4px; padding: 2px 7px; }
+    #nav-ai-assistant .sidebar-label { flex: 1 1 auto; min-width: 0; }
+    #nav-ai-assistant .status-dot { flex: 0 0 auto; margin-left: 4px; }
     .sidebar-section-label { margin: 16px 14px 6px !important; padding-top: 12px !important; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: var(--text-muted); border-top: 1px solid var(--hairline-a);
       transition: opacity 0.18s ease, height 0.22s ease, margin 0.22s ease;
     }
@@ -740,6 +749,33 @@
       padding: 12px 16px; border-radius: 12px 12px 12px 0;
       max-width: 85%; align-self: flex-start; border: 1px solid var(--border);
     }
+
+    /* Botão copiar + streaming do Assistente IA (legacy) */
+    .ai-copy-btn {
+      margin-left: auto; background: none; border: none; cursor: pointer;
+      color: var(--text-secondary); opacity: .55; font-size: 12px;
+      padding: 2px 6px; border-radius: 6px; transition: all .18s;
+    }
+    .ai-copy-btn:hover { opacity: 1; background: rgba(99,102,241,.15); color: var(--accent-purple-light); }
+    .ai-copy-btn.is-copied { opacity: 1; color: #34d399; }
+    .ai-chat-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+    }
+    .ai-chat-toolbar-title {
+      font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+      color: var(--text-secondary); display: inline-flex; align-items: center; gap: 8px;
+    }
+    .ai-chat-card .chat-bubble-user { max-width: 85%; }
+    .ai-caret {
+      display: inline-block; width: 2px; height: 1em; margin-left: 2px;
+      background: var(--accent-purple-light); vertical-align: text-bottom;
+      animation: aiCaret 1s steps(2) infinite;
+    }
+    @keyframes aiCaret { 0%,49% { opacity: 1 } 50%,100% { opacity: 0 } }
+    .ai-msg-content code { background: rgba(99,102,241,0.18); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: .85em; }
+    .ai-msg-content li { margin-left: 12px; margin-bottom: 3px; }
+    .ai-msg-content h2, .ai-msg-content h3, .ai-msg-content h4 { color: var(--text-primary); font-weight: 700; margin: 10px 0 5px; }
 
     .metric-card {
       background: var(--bg-card); border: 1px solid var(--border);
@@ -3322,7 +3358,28 @@
     .metric-card__icon--blue { background: rgba(99,102,241,0.18); color: #93C5FD; }
     .metric-card__value { color: var(--text-primary); font-size: 2.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; transition: color 0.2s ease; }
     .metric-card--hero:hover .metric-card__value { color: #fff; }
-    .metric-card__value--compact { margin-top: 16px; font-size: 1.9rem; font-weight: 800; }
+    /* Valores compactos (fila de KPIs de frota): antes 1.9rem com o símbolo €
+       colado, o que fazia "94 455 €" quebrar em duas linhas e desalinhar a
+       fila. Fonte fluida + nowrap resolve em 1280px e 1440px. */
+    .metric-card__value--compact {
+      margin-top: 16px; font-weight: 800; line-height: 1.05;
+      font-size: clamp(1.15rem, 1.55vw, 1.75rem);
+      white-space: nowrap; letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-card--compact .metric-card__sub { font-size: 12px; line-height: 1.35; }
+    /* Cartões de custos/horas: valores de 6 dígitos com "€" colado estouravam
+       a coluna em 1024–1280px. Baixamos a escala e alinhamos o símbolo. */
+    #kpi-client-costs, #kpi-equipment-costs {
+      font-size: clamp(0.9rem, 1.05vw, 1.45rem);
+      letter-spacing: -0.045em;
+    }
+    /* 7 colunas em tablets: 2 linhas (4 + 3) em vez de esmagar os cartões */
+    @media (max-width: 1180px) and (min-width: 768px) {
+      .dashboard-compact-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+    }
+    #kpi-tech-hours { font-size: clamp(1rem, 1.25vw, 1.6rem); }
+    .kpi-fleet-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; }
     .metric-card__sub { margin-top: 12px; color: var(--text-secondary); font-size: 13px; line-height: 1.35; }
     .metric-card__status { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
     .metric-card__status::before { content: ''; width: 7px; height: 7px; border-radius: 999px; background: currentColor; box-shadow: 0 0 12px currentColor; animation: statusPulse 2.6s ease-in-out infinite; }
@@ -3330,9 +3387,23 @@
     .metric-card__status--success { color: #34d399; }
     .metric-card__status--alert { color: #f97316; }
     .metric-card__status--info { color: #60a5fa; }
-    .metric-card__spark { position: absolute; right: 14px; bottom: 10px; opacity: 0.75; pointer-events: none; transition: opacity 0.25s ease; }
+    /* Sparkline numa faixa própria (rodapé do cartão). Antes estava em
+       `bottom: 10px` e sobrepunha-se ao texto de estado — "Backlog operacional
+       ativo" ficava a atravessar a linha do gráfico. */
+    .metric-card__spark {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 46px;
+      opacity: 0.45; pointer-events: none; transition: opacity 0.25s ease;
+      -webkit-mask-image: linear-gradient(180deg, transparent, #000 55%);
+      mask-image: linear-gradient(180deg, transparent, #000 55%);
+      z-index: 0;
+    }
+    .metric-card--hero .metric-card__header,
+    .metric-card--hero .metric-card__value,
+    .metric-card--hero .metric-card__sub,
+    .metric-card--hero .metric-card__status { position: relative; z-index: 1; }
+    .metric-card--hero { padding-bottom: 46px; }
     .metric-card--hero:hover .metric-card__spark { opacity: 1; }
-    .metric-card__spark svg { width: 130px; height: 52px; display: block; }
+    .metric-card__spark svg { width: 100%; height: 46px; display: block; }
     .dashboard-compact-grid .metric-card__sub { margin-top: 10px; font-size: 12px; }
     .dashboard-mini-bar { display: grid; gap: 8px; }
     .dashboard-mini-bar + .dashboard-mini-bar { margin-top: 14px; }
@@ -3378,9 +3449,11 @@
     @media (max-width: 640px) { .dashboard-hero__title { font-size: 24px; } .dashboard-hero__date { width: 100%; justify-content: center; } .metric-card__spark { opacity: 0.5; } }
 
     /* ── Sidebar refresh: user card, icon chips, richer nav states ── */
-    #app-sidebar {
-      position: relative;
-    }
+    /* NÃO repor `position` aqui: a regra base é fixed (barra lateral fixa no
+       desktop e gaveta off-canvas no mobile). Com `position: relative` a
+       sidebar voltava ao fluxo flex, encolhia para ~165px e empurrava o
+       conteúdo mobile para fora do ecrã (dashboard cortado à direita). */
+    #app-sidebar > * { position: relative; }
     #app-sidebar::after {
       content: '';
       position: absolute; top: 0; right: 0; bottom: 0; width: 1px;
@@ -3577,7 +3650,7 @@
         <i class="fas fa-th-large"></i> Visão geral
       </div>
       <div class="sidebar-item" onclick="showPage('ots')" id="nav-ots">
-        <i class="fas fa-wrench"></i> Ordens de Trabalho
+        <i class="fas fa-wrench"></i> <span class="sidebar-label">Ordens de Trabalho</span>
         <span class="ml-auto badge badge-red text-xs" id="ot-count-badge" style="font-size:10px">0</span>
       </div>
       <div class="sidebar-item" onclick="showPage('equipment')" id="nav-equipment">
@@ -3780,28 +3853,28 @@
             <div class="metric-card__value mono" id="metric-ots-open">0</div>
             <div class="metric-card__sub">Intervenções em andamento, agendadas ou pendentes.</div>
             <div class="metric-card__status metric-card__status--info">Backlog operacional ativo</div>
-            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" fill="none"><path d="M2 30C15 30 17 12 30 12C43 12 46 34 58 34C72 34 74 18 87 18C100 18 101 28 114 28" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round"/></svg></div>
+            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" preserveAspectRatio="none" fill="none"><path d="M2 30C15 30 17 12 30 12C43 12 46 34 58 34C72 34 74 18 87 18C100 18 101 28 114 28" stroke="#8B5CF6" stroke-width="3" stroke-linecap="round"/></svg></div>
           </div>
           <div class="metric-card metric-card--hero">
             <div class="metric-card__header"><span class="metric-card__label">OTs Concluídas</span><span class="metric-card__icon metric-card__icon--green"><i class="fas fa-circle-check"></i></span></div>
             <div class="metric-card__value mono" id="metric-ots-done">0</div>
             <div class="metric-card__sub">Entrega acumulada com fecho e registo histórico.</div>
             <div class="metric-card__status metric-card__status--success">Execução com throughput positivo</div>
-            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" fill="none"><path d="M2 32C13 32 18 22 29 22C40 22 45 12 56 12C67 12 74 27 85 27C96 27 102 18 114 18" stroke="#34D399" stroke-width="3" stroke-linecap="round"/></svg></div>
+            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" preserveAspectRatio="none" fill="none"><path d="M2 32C13 32 18 22 29 22C40 22 45 12 56 12C67 12 74 27 85 27C96 27 102 18 114 18" stroke="#34D399" stroke-width="3" stroke-linecap="round"/></svg></div>
           </div>
           <div class="metric-card metric-card--hero">
             <div class="metric-card__header"><span class="metric-card__label">Críticas</span><span class="metric-card__icon metric-card__icon--amber"><i class="fas fa-triangle-exclamation"></i></span></div>
             <div class="metric-card__value mono" id="metric-critical">0</div>
             <div class="metric-card__sub">Itens de alta prioridade a exigir atenção imediata.</div>
             <div class="metric-card__status metric-card__status--alert">Acompanhamento reforçado</div>
-            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" fill="none"><path d="M2 34C14 34 17 10 29 10C41 10 45 36 58 36C71 36 74 18 86 18C98 18 101 26 114 26" stroke="#F97316" stroke-width="3" stroke-linecap="round"/></svg></div>
+            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" preserveAspectRatio="none" fill="none"><path d="M2 34C14 34 17 10 29 10C41 10 45 36 58 36C71 36 74 18 86 18C98 18 101 26 114 26" stroke="#F97316" stroke-width="3" stroke-linecap="round"/></svg></div>
           </div>
           <div class="metric-card metric-card--hero">
             <div class="metric-card__header"><span class="metric-card__label">Equipamentos</span><span class="metric-card__icon metric-card__icon--blue"><i class="fas fa-microchip"></i></span></div>
             <div class="metric-card__value mono" id="metric-equip">0</div>
             <div class="metric-card__sub">Ativos registados e monitorizados pela operação.</div>
             <div class="metric-card__status metric-card__status--info">Base instalada conectada</div>
-            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" fill="none"><path d="M2 30C14 30 16 18 29 18C42 18 44 26 56 26C68 26 72 12 85 12C98 12 101 24 114 24" stroke="#60A5FA" stroke-width="3" stroke-linecap="round"/></svg></div>
+            <div class="metric-card__spark" aria-hidden="true"><svg viewBox="0 0 116 46" preserveAspectRatio="none" fill="none"><path d="M2 30C14 30 16 18 29 18C42 18 44 26 56 26C68 26 72 12 85 12C98 12 101 24 114 24" stroke="#60A5FA" stroke-width="3" stroke-linecap="round"/></svg></div>
           </div>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6 dashboard-compact-grid">
@@ -4388,7 +4461,11 @@
           <button class="badge badge-yellow cursor-pointer" style="padding:8px 12px" onclick="quickPrompt('Criar checklist de ronda diária AVAC')"><i class="fas fa-check-square"></i> Criar checklist</button>
           <button class="badge badge-gray cursor-pointer" style="padding:8px 12px" onclick="quickPrompt('Mostrar OTs abertas')"><i class="fas fa-wrench"></i> OTs abertas</button>
         </div>
-        <div class="card" style="height:calc(100vh - 320px);display:flex;flex-direction:column">
+        <div class="card ai-chat-card" style="height:calc(100vh - 320px);display:flex;flex-direction:column">
+          <div class="ai-chat-toolbar">
+            <span class="ai-chat-toolbar-title"><i class="fas fa-comments"></i> Conversa</span>
+            <button class="btn-secondary ai-tool-btn" onclick="clearChat()" title="Começar nova conversa"><i class="fas fa-rotate-right"></i> Nova conversa</button>
+          </div>
           <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-4" id="chat-messages">
             <div class="chat-bubble-ai fade-in">
               <div class="flex items-center gap-2 mb-2">
@@ -4403,7 +4480,7 @@
           <div class="border-t border-white/5 p-4">
             <div class="ai-composer">
               <textarea id="chat-input" class="input-field ai-textarea" placeholder="Descreva um problema, peça diagnóstico ou solicite uma ação..." onkeydown="handleTextareaSubmit(event, sendMessage)"></textarea>
-              <button class="btn-primary ai-send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+              <button id="ai-send-btn" class="btn-primary ai-send-btn" onclick="sendMessage()" aria-label="Enviar mensagem"><i class="fas fa-paper-plane"></i></button>
             </div>
             <div class="ai-tool-row">
               <button class="btn-secondary ai-tool-btn" onclick="triggerAIUpload('chat','file')"><i class="fas fa-paperclip"></i> Ficheiro</button>
@@ -7695,6 +7772,7 @@ function redirectToReactRoute(path) {
   window.location.replace(path);
 }
 
+installLegacyAuthFetch();
 loadData();
 ensureSeedUsers();
 window.onload = function() {
@@ -8180,14 +8258,40 @@ function renderMobileNextIntervention(open) {
     el.innerHTML = '<div class="mobile-card mobile-ai-card"><div class="mobile-section-title" style="margin:0 0 6px"><h2>Próxima intervenção</h2></div><p class="mobile-muted text-sm">Nenhuma intervenção agendada.</p></div>';
     return;
   }
-  var img = next.image || 'assets/3d_mascot.png';
+  var img = getLegacyImageSrc(next.image) || 'assets/3d_mascot.png';
   el.innerHTML = '<div class="mobile-section-title"><h2>Próxima intervenção</h2><span class="badge badge-purple">' + getMobileTimeUntil(next.date) + '</span></div>' +
-    '<div class="mobile-card mobile-ot-card"><div class="mobile-ot-head"><img class="mobile-thumb" src="' + img + '" alt="">' +
+    '<div class="mobile-card mobile-ot-card"><div class="mobile-ot-head"><img class="mobile-thumb" src="' + escapeHtml(img) + '" alt="" onerror="legacyImgFallback(this)">' +
     '<div class="min-w-0 flex-1"><div class="mobile-ot-title">' + escapeHtml(next.equipmentName || next.title) + '</div>' +
     '<div class="mobile-ot-meta"><div><i class="fas fa-location-dot"></i> ' + escapeHtml(next.location || next.workBuildingName || 'Sem local') + '</div>' +
     '<div><i class="fas fa-clock"></i> ' + (next.date ? new Date(next.date).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }) : 'Sem hora') + '</div></div>' +
     '<div class="flex flex-wrap gap-2 mt-2"><span class="badge badge-purple">' + escapeHtml(next.type || 'OT') + '</span><span class="badge ' + getPriorityClass(next.priority) + '">' + escapeHtml(next.priority || 'Média') + '</span></div></div></div>' +
     '<button class="btn-primary mobile-btn w-full mt-3" onclick="startMobileOT(\'' + next.id + '\')">Iniciar trabalho <i class="fas fa-play ml-auto"></i></button></div>';
+}
+
+
+// ── Imagens no dashboard legado ────────────────────────────────────────────
+// Fotos vindas da API podem ser: URL absoluto, dataURL, /uploads/... ou vazio.
+// Quando o valor não é uma referência utilizável devolvemos '' e a UI cai para
+// o ícone/placeholder. O `onerror` garante que um URL morto não mostra o
+// "broken image icon".
+var LEGACY_IMG_PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="12" fill="#1a1a2e"/><path d="M40 26l14 8v16l-14 8-14-8V34z" fill="none" stroke="#6366f1" stroke-width="2"/></svg>'
+);
+function getLegacyImageSrc(value) {
+  if (!value || typeof value !== 'string') return '';
+  var v = value.trim();
+  if (!v) return '';
+  if (v.indexOf('data:') === 0) return v;
+  if (v.indexOf('http://') === 0 || v.indexOf('https://') === 0) return v;
+  if (v.indexOf('blob:') === 0) return v;
+  if (v.indexOf('/') === 0) return v;
+  if (/^[\w.-]+\.[a-z]{2,4}(\/|$)/i.test(v)) return 'https://' + v;
+  return '';
+}
+function legacyImgFallback(el) {
+  if (!el) return;
+  el.onerror = null;
+  el.src = LEGACY_IMG_PLACEHOLDER;
 }
 
 function getMobileTimeUntil(value) {
@@ -8433,10 +8537,45 @@ function doLogin() {
   var email = document.getElementById('login-email').value.trim().toLowerCase();
   var pass = document.getElementById('login-pass').value;
   if (!email || !pass) { showAuthMessage('Preencha email e password.'); return; }
+
+  // 1) Autenticação real contra /api/auth/login (JWT + permissões do servidor)
+  if (canUseBackendApi()) {
+    apiRequest('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, password: pass })
+    }).then(function(data) {
+      var payload = (data && data.data) ? data.data : data;
+      var user = payload && (payload.user || payload.usuario || payload.profile);
+      var token = payload && (payload.token || payload.access_token || payload.accessToken);
+      if (!token) throw new Error('Resposta de login inválida.');
+      try { localStorage.setItem('mg_auth_token', token); } catch (e) {}
+      APP.authToken = token;
+      APP.user = {
+        name: (user && (user.name || user.nome || user.full_name)) || email,
+        email: (user && user.email) || email,
+        role: (user && (user.role || user.papel)) || 'admin',
+        empresa_id: (user && (user.empresa_id || user.company_id)) || null
+      };
+      saveData(); showApp();
+      return;
+    }).catch(function(err) {
+      // 2) Fallback offline: contas locais do demonstrador
+      loginLocal(email, pass, err && err.message);
+      return;
+    });
+    return;
+  }
+
+  loginLocal(email, pass);
+}
+
+/** Login local (contas seed no localStorage) — usado quando não há backend. */
+function loginLocal(email, pass, serverError) {
   APP.users = APP.users || [];
   var account = APP.users.find(function(u) { return u.email === email; });
   if (!account || account.password !== pass) {
-    showAuthMessage('Conta não encontrada ou password incorreta. Crie uma conta antes de entrar.');
+    showAuthMessage('Conta não encontrada ou password incorreta.' + (serverError ? ' (' + serverError + ')' : ''));
     return;
   }
   setAuthSession({ name: account.name, email: account.email, role: account.role || 'cliente', empresa_id: account.empresa_id || null });
@@ -9073,8 +9212,24 @@ function updateDashboard() {
   renderNotifications();
   renderMobileApp();
 }
+
+/** Mostra valores monetários grandes em formato compacto (ex.: 94,5 k€) para
+ *  não estourar a coluna do KPI. O valor exato fica no `title`. */
+function setKpiMoney(id, value) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var n = Number(value) || 0;
+  var compact = Math.abs(n) >= 10000
+    ? (n < 0 ? '-' : '') + (Math.round(Math.abs(n) / 100) / 10).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' k€'
+    : formatCurrency(n);
+  el.textContent = compact;
+  el.title = formatCurrency(n);
+}
+
 function formatCurrency(value) {
-  return '€' + Math.round(value || 0).toLocaleString('pt-PT');
+  var n = Number(value) || 0;
+  var formatted = Math.abs(Math.round(n)).toLocaleString('pt-PT');
+  return (n < 0 ? '-' : '') + formatted + ' €';
 }
 function getOTHours(ot) {
   if (ot.timeLogs && ot.timeLogs.length) return getOTElapsedSeconds(ot) / 3600;
@@ -9137,8 +9292,8 @@ function renderExecutiveDashboard(sourceOts) {
   setText('kpi-mtbf', mtbf + 'd');
   setText('kpi-availability', Math.max(92, 100 - failures.length * 1.7).toFixed(1) + '%');
   setText('kpi-sla', Math.round((slaOk / total) * 100) + '%');
-  setText('kpi-client-costs', formatCurrency(totalCost));
-  setText('kpi-equipment-costs', formatCurrency(totalCost * 0.82));
+  setKpiMoney('kpi-client-costs', totalCost);
+  setKpiMoney('kpi-equipment-costs', totalCost * 0.82);
   setText('kpi-tech-hours', totalHours.toFixed(1) + 'h');
   var chart = document.getElementById('kpi-history-chart');
   if (chart) {
@@ -11769,11 +11924,56 @@ var BACKEND_TYPE_TO_UI = {
   customer_request: 'Solicitação',
   works_installation: 'Obras/Instalações'
 };
+/**
+ * Cabeçalhos autenticados para o dashboard legado.
+ * O token real (JWT) é criado no login da plataforma React e partilhado via
+ * localStorage. Se não existir, não enviamos Authorization (modo demo).
+ */
+function getAuthHeaders(extra) {
+  var headers = {};
+  try {
+    var token = localStorage.getItem('mg_auth_token') || '';
+    if (token && token.indexOf('mg-session-') !== 0) headers['Authorization'] = 'Bearer ' + token;
+  } catch (e) { /* localStorage indisponível */ }
+  if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) headers[k] = extra[k]; } }
+  return headers;
+}
+
+/**
+ * Injeta o token em TODOS os pedidos same-origin para /api/*, incluindo os
+ * muitos `fetch()` diretos espalhados pelo dashboard legado (antes ficavam
+ * 401 porque só alguns call sites passavam cabeçalhos).
+ */
+function installLegacyAuthFetch() {
+  if (window.__mgAuthFetchInstalled || typeof window.fetch !== 'function') return;
+  window.__mgAuthFetchInstalled = true;
+  var nativeFetch = window.fetch.bind(window);
+  window.fetch = function(input, init) {
+    try {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      var sameOrigin = url.indexOf('/api/') === 0 || url.indexOf(window.location.origin + '/api/') === 0;
+      if (sameOrigin) {
+        init = init || {};
+        var headers = new Headers(init.headers || (typeof input !== 'string' && input.headers) || {});
+        var token = '';
+        try { token = localStorage.getItem('mg_auth_token') || ''; } catch (e) {}
+        if (token && token.indexOf('mg-session-') !== 0 && !headers.has('Authorization')) {
+          headers.set('Authorization', 'Bearer ' + token);
+        }
+        init = Object.assign({}, init, { headers: headers });
+      }
+    } catch (e) { /* nunca bloquear o pedido por causa disto */ }
+    return nativeFetch(input, init);
+  };
+}
+
 function apiRequest(path, options) {
   if (window.location.protocol === 'file:') {
     return Promise.resolve(null);
   }
-  return fetch(path, options || {}).then(function(res) {
+  options = options || {};
+  options.headers = getAuthHeaders(options.headers);
+  return fetch(path, options).then(function(res) {
     if (!res.ok) {
       return res.json().catch(function() { return {}; }).then(function(body) {
         throw new Error(body.error || 'Erro HTTP ' + res.status);
@@ -17202,6 +17402,11 @@ async function sendMessage() {
   var input = document.getElementById('chat-input');
   var msg = (input && input.value) ? input.value.trim() : '';
   if (!msg) return;
+  if (APP.aiSending) return;
+  APP.aiSending = true;
+  var sendBtn = document.getElementById('ai-send-btn');
+  if (sendBtn) { sendBtn.disabled = true; sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+  try {
   appendChatMessage(msg, 'user');
   APP.aiChatHistory.push({ role: 'user', content: msg });
   input.value = '';
@@ -17215,6 +17420,58 @@ async function sendMessage() {
   if (useRealAI) {
     appendAITypingIndicator();
     try {
+      // 1ª tentativa: streaming (resposta aparece a ser escrita)
+      var streamed = await streamAIChat(msg, APP.aiChatHistory.slice(0, -1), function(partial, meta) {
+        removeAITypingIndicator();
+        var bubble = document.getElementById('ai-stream-bubble');
+        if (!bubble) {
+          var div = document.createElement('div');
+          div.className = 'chat-bubble-ai fade-in';
+          div.id = 'ai-stream-bubble';
+          div.innerHTML = '<div class="flex items-center gap-2 mb-2"><div class="w-6 h-6 rounded flex items-center justify-center" style="background:var(--accent-purple)"><i class="fas fa-robot text-xs text-white"></i></div>' +
+            '<span class="text-xs font-semibold" style="color:var(--accent-purple-light)">Assistente IA ManuGent</span>' +
+            '<span class="text-xs text-slate-500 ml-1">' + escapeHtml(meta && meta.mode === 'local' ? 'modo local' : ((meta && meta.provider) || '') + (meta && meta.model ? ' · ' + legacyModelLabel(meta.model) : '')) + '</span></div>' +
+            '<div class="text-sm ai-msg-content ai-streaming" data-raw="" style="line-height:1.7"></div>';
+          var chatEl = document.getElementById('chat-messages');
+          if (chatEl) { chatEl.appendChild(div); }
+        }
+        var body = document.querySelector('#ai-stream-bubble .ai-msg-content');
+        if (body) {
+          body.setAttribute('data-raw', partial);
+          body.innerHTML = renderMarkdown(partial) + '<span class="ai-caret"></span>';
+          var c = document.getElementById('chat-messages');
+          if (c) c.scrollTop = c.scrollHeight;
+        }
+      });
+      if (streamed && streamed.text) {
+        var sb = document.getElementById('ai-stream-bubble');
+        if (sb) {
+          sb.removeAttribute('id');
+          var bodyEl = sb.querySelector('.ai-msg-content');
+          if (bodyEl) {
+            bodyEl.classList.remove('ai-streaming');
+            bodyEl.innerHTML = renderMarkdown(streamed.text);
+            bodyEl.setAttribute('data-raw', streamed.text);
+          }
+          // acrescenta o botão de copiar
+          var headEl = sb.querySelector('.flex.items-center');
+          if (headEl && !headEl.querySelector('.ai-copy-btn')) {
+            var copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'ai-copy-btn';
+            copyBtn.title = 'Copiar resposta';
+            copyBtn.innerHTML = '<i class="fas fa-copy"></i>';
+            copyBtn.setAttribute('onclick', 'copyAIMessage(this, \'' + (bodyEl && bodyEl.id ? bodyEl.id : '') + '\')');
+            if (bodyEl && !bodyEl.id) { bodyEl.id = 'ai-msg-' + Date.now(); copyBtn.setAttribute('onclick', 'copyAIMessage(this, \'' + bodyEl.id + '\')'); }
+            headEl.appendChild(copyBtn);
+          }
+        }
+        APP.aiChatHistory.push({ role: 'assistant', content: streamed.text });
+        removeAITypingIndicator();
+        return;
+      }
+
+      // 2ª tentativa: endpoint não-streaming
       var res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -17230,31 +17487,83 @@ async function sendMessage() {
         var data = await res.json();
         var aiText = data.text || 'Sem resposta.';
         APP.aiChatHistory.push({ role: 'assistant', content: aiText });
-        appendChatMessage(aiText, 'ai', data.provider, data.model);
+        appendChatMessage(aiText, 'ai', data.provider, data.model, data.mode || 'live');
       } else {
         var errData = await res.json().catch(function() { return {}; });
         setAIProviderOffline(errData.code || ('chat-http-' + res.status), errData.provider);
         appendChatMessage(getFriendlyAIError(errData), 'ai-error');
         // Fallback to internal
         var fallback = runInternalAICommand(msg, APP.currentPage || 'ai-assistant');
-        appendChatMessage(fallback.text, 'ai');
+        appendChatMessage(fallback.text, 'ai', null, null, 'local');
         if (fallback.action) requestAIAction(fallback.action, appendChatMessage);
       }
     } catch (e) {
       removeAITypingIndicator();
       appendChatMessage('Falha de rede. A usar modo local...', 'ai-error');
       var fb = runInternalAICommand(msg, APP.currentPage || 'ai-assistant');
-      appendChatMessage(fb.text, 'ai');
+      appendChatMessage(fb.text, 'ai', null, null, 'local');
       if (fb.action) requestAIAction(fb.action, appendChatMessage);
     }
   } else {
-    // Internal AI fallback
+    // Motor interno (sem chave de IA ou offline)
     setTimeout(function() {
       var result = runInternalAICommand(msg, APP.currentPage || 'ai-assistant');
       APP.aiChatHistory.push({ role: 'assistant', content: result.text });
-      appendChatMessage(result.text, 'ai');
+      appendChatMessage(result.text, 'ai', null, null, 'local');
       if (result.action) requestAIAction(result.action, appendChatMessage);
-    }, 600);
+    }, 400);
+  }
+  } finally {
+    APP.aiSending = false;
+    if (sendBtn) { sendBtn.disabled = false; sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i>'; }
+  }
+}
+
+/**
+ * Envia a mensagem por SSE (/api/ai/chat/stream) e escreve a resposta à medida
+ * que chega. Devolve o texto completo, ou null se o streaming não estiver
+ * disponível (a UI faz então o pedido normal).
+ */
+async function streamAIChat(msg, history, onChunk) {
+  try {
+    var res = await fetch('/api/ai/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+      body: JSON.stringify({ message: msg, history: history || [], context: buildAIContext() })
+    });
+    if (!res.ok || !res.body || (res.headers.get('content-type') || '').indexOf('text/event-stream') === -1) {
+      return null;
+    }
+    var reader = res.body.getReader();
+    var decoder = new TextDecoder();
+    var buffer = '';
+    var full = '';
+    var meta = null;
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      var events = buffer.split('\n\n');
+      buffer = events.pop() || '';
+      for (var i = 0; i < events.length; i++) {
+        var lines = events[i].split('\n');
+        var ev = '', dataLine = '';
+        for (var j = 0; j < lines.length; j++) {
+          if (lines[j].indexOf('event:') === 0) ev = lines[j].slice(6).trim();
+          if (lines[j].indexOf('data:') === 0) dataLine = lines[j].slice(5).trim();
+        }
+        if (!ev || !dataLine) continue;
+        var payload = {};
+        try { payload = JSON.parse(dataLine); } catch (e) { continue; }
+        if (ev === 'meta') meta = payload;
+        else if (ev === 'delta') { full += (payload.text || ''); if (onChunk) onChunk(full, meta); }
+        else if (ev === 'error') { throw new Error(payload.message || 'Erro no agente de IA'); }
+        else if (ev === 'done') { return { text: full, meta: meta }; }
+      }
+    }
+    return { text: full, meta: meta };
+  } catch (e) {
+    return null;
   }
 }
 
@@ -17275,24 +17584,75 @@ function removeAITypingIndicator() {
   if (el) el.remove();
 }
 
-function appendChatMessage(text, type, provider, model) {
+var LEGACY_AI_MODEL_LABELS = {
+  'llama-3.3-70b-versatile': 'Llama 3.3 70B',
+  'llama-3.1-8b-instant': 'Llama 3.1 8B',
+  'gemma2-9b-it': 'Gemma 2 9B',
+  'gpt-4o-mini': 'GPT-4o mini',
+  'gpt-4.1-mini': 'GPT-4.1 mini',
+  'gpt-4o': 'GPT-4o',
+  'manugent-knowledge-base': 'Base de conhecimento local'
+};
+
+function legacyModelLabel(model) {
+  if (!model) return '';
+  return LEGACY_AI_MODEL_LABELS[model] || model;
+}
+
+/**
+ * Adiciona uma bolha ao chat do Assistente IA.
+ * mode: 'live' (agente real) | 'local' (motor interno) — controla o badge.
+ * Devolve o elemento criado, para o streaming poder ir atualizando o conteúdo.
+ */
+function appendChatMessage(text, type, provider, model, mode) {
   var chat = document.getElementById('chat-messages');
-  if (!chat) return;
+  if (!chat) return null;
   var div = document.createElement('div');
   div.className = (type === 'user' ? 'chat-bubble-user' : type === 'ai-error' ? 'chat-bubble-error' : 'chat-bubble-ai') + ' fade-in';
   if (type === 'ai') {
-    var badge = provider ? ' <span class="text-xs text-slate-600 ml-1">via ' + provider + '</span>' : '';
+    var isLocal = mode === 'local';
+    var badgeColor = isLocal ? 'text-amber-300' : 'text-slate-500';
+    var badgeText = isLocal ? 'modo local' : (provider ? provider + (model ? ' · ' + legacyModelLabel(model) : '') : '');
+    var badge = badgeText ? ' <span class="text-xs ' + badgeColor + ' ml-1">' + escapeHtml(badgeText) + '</span>' : '';
+    var uid = 'ai-msg-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     div.innerHTML = '<div class="flex items-center gap-2 mb-2"><div class="w-6 h-6 rounded flex items-center justify-center" style="background:var(--accent-purple)"><i class="fas fa-robot text-xs text-white"></i></div>' +
-      '<span class="text-xs font-semibold" style="color:var(--accent-purple-light)">Assistente IA ManuGent</span>' + badge + '</div>' +
-      '<div class="text-sm ai-msg-content" style="line-height:1.7">' + renderMarkdown(text) + '</div>';
+      '<span class="text-xs font-semibold" style="color:var(--accent-purple-light)">Assistente IA ManuGent</span>' + badge +
+      '<button type="button" class="ai-copy-btn" title="Copiar resposta" onclick="copyAIMessage(this, \'' + uid + '\')"><i class="fas fa-copy"></i></button></div>' +
+      '<div class="text-sm ai-msg-content" id="' + uid + '" data-raw="' + escapeHtml(text) + '" style="line-height:1.7">' + renderMarkdown(text) + '</div>';
   } else if (type === 'ai-error') {
     div.innerHTML = '<div class="flex items-center gap-2 mb-1"><i class="fas fa-exclamation-triangle text-amber-400 text-xs"></i><span class="text-xs text-amber-400">Aviso</span></div>' +
-      '<div class="text-sm text-amber-300">' + text.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>';
+      '<div class="text-sm text-amber-300">' + escapeHtml(text) + '</div>';
   } else {
-    div.innerHTML = '<div class="text-sm">' + text.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>';
+    div.innerHTML = '<div class="text-sm">' + escapeHtml(text) + '</div>';
   }
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function copyAIMessage(btn, id) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var raw = el.getAttribute('data-raw') || el.innerText || '';
+  var done = function() {
+    if (!btn) return;
+    var icon = btn.querySelector('i');
+    if (icon) { icon.className = 'fas fa-check'; }
+    btn.classList.add('is-copied');
+    setTimeout(function() {
+      if (icon) icon.className = 'fas fa-copy';
+      btn.classList.remove('is-copied');
+    }, 1600);
+  };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(raw).then(done, done);
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = raw; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); done();
+    }
+  } catch (e) { done(); }
 }
 function quickPrompt(text) {
   document.getElementById('chat-input').value = text;
