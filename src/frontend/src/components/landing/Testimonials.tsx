@@ -15,13 +15,17 @@ export function Testimonials() {
       }))
     : t.testimonials.items.map(item => ({ ...item, quote: item.quote, rating: 5 }))
 
-  // Os dados reais têm duplicados (o seed cria várias cópias do mesmo texto) e
-  // um limite de 6 cartões mantém a secção legível em vez de uma parede de texto.
-  const seen = new Set<string>()
-  const unique = items.filter(item => {
-    const key = `${item.name}|${item.quote}`.toLowerCase()
-    if (seen.has(key)) return false
-    seen.add(key)
+  // Testemunhos aprovados da API. O seed repete o mesmo texto com nomes
+  // diferentes (30 linhas → 5 frases distintas), por isso deduplicamos pelo
+  // texto normalizado e completamos com os testemunhos do i18n até ter 6
+  // cartões — 6 fica equilibrado na grelha de 3 colunas.
+  const normalize = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').trim()
+  const fallback = t.testimonials.items.map(item => ({ ...item, rating: 5 }))
+  const seenQuotes = new Set<string>()
+  const unique = [...items, ...fallback].filter(item => {
+    const quoteKey = normalize(item.quote)
+    if (seenQuotes.has(quoteKey)) return false
+    seenQuotes.add(quoteKey)
     return true
   })
   const visible = unique.slice(0, 6)

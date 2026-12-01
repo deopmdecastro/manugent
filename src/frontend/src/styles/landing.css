@@ -1498,6 +1498,11 @@
   display: grid; grid-template-columns: repeat(2, 1fr);
   gap: 20px;
 }
+/* Com 4 testemunhos a grelha 2x2 deixava um vazio enorme a seguir à secção;
+   3 colunas em ecrãs largos equilibram a leitura. */
+@media (min-width: 1200px) {
+  .l-testimonials-grid { grid-template-columns: repeat(3, 1fr); }
+}
 .l-testimonial-card {
   margin: 0; padding: 32px 30px; background: var(--l-surface-b);
   border: 1px solid var(--l-hairline-a); border-radius: var(--l-radius-lg);
