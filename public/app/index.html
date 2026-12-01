@@ -3654,10 +3654,13 @@
     .superadmin-tabs-bar::-webkit-scrollbar { height: 4px; }
     .superadmin-tabs-bar::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.4); border-radius:4px; }
     .superadmin-tab {
-      padding: 8px 18px; border-radius: 8px; cursor: pointer;
-      font-size: 14px; font-weight: 500; transition: all 0.2s;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer;
+      font-size: 13.5px; font-weight: 500; transition: all 0.2s;
       color: var(--text-secondary); background: transparent; border: none;
       display: inline-flex; align-items: center; gap: 6px;
+      /* Sem isto os separadores encolhem e o rótulo desaparece (ficava só
+         o ícone, ex.: "Sistema" cortado a meio). */
+      flex: 0 0 auto; white-space: nowrap;
       font-family: 'Inter', sans-serif; white-space: nowrap;
     }
     .superadmin-tab.active { background: linear-gradient(135deg, #7C3AED, #6366F1); color: white; box-shadow: 0 2px 12px rgba(124,58,237,0.3); }
