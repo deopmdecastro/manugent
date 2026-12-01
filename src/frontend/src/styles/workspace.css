@@ -572,11 +572,19 @@
 }
 .ws-kanban-empty { margin: 4px 2px; font-size: 11px; color: var(--l-text-muted, #9b9bb0); }
 
+/* Tablet: duas colunas por linha (o scroll horizontal cortava os rótulos) */
 @media (max-width: 1180px) {
+  .ws-kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Telemóvel: colunas largas com scroll-snap — o quadro continua a ser um
+   quadro (não uma lista de 100 cartões empilhados). */
+@media (max-width: 640px) {
   .ws-kanban {
-    grid-template-columns: repeat(4, minmax(230px, 1fr));
+    grid-template-columns: repeat(4, 80vw);
     overflow-x: auto; -webkit-overflow-scrolling: touch;
-    padding-bottom: 6px; scroll-snap-type: x proximity;
+    padding-bottom: 8px; scroll-snap-type: x mandatory;
+    scroll-padding-left: 0;
   }
   .ws-kanban-col { scroll-snap-align: start; }
 }
