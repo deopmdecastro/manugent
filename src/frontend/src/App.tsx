@@ -31,6 +31,9 @@ import { WorkspaceEquipmentPage } from './pages/WorkspaceEquipmentPage'
 import { WorkspaceKanbanPage } from './pages/WorkspaceKanbanPage'
 import { WorkspaceClientsPage } from './pages/WorkspaceClientsPage'
 import { WorkspaceReportsPage } from './pages/WorkspaceReportsPage'
+import { WorkspaceCalendarPage } from './pages/WorkspaceCalendarPage'
+import { WorkspaceMaterialsPage } from './pages/WorkspaceMaterialsPage'
+import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage'
 import { RequireAuth } from './components/RequireAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ScrollToTop } from './components/ScrollToTop'
@@ -89,6 +92,18 @@ export function App() {
             <Route
               path="/workspace/clients"
               element={<RequireAuth><WorkspaceClientsPage /></RequireAuth>}
+            />
+            <Route
+              path="/workspace/calendar"
+              element={<RequireAuth><WorkspaceCalendarPage /></RequireAuth>}
+            />
+            <Route
+              path="/workspace/materials"
+              element={<RequireAuth><WorkspaceMaterialsPage /></RequireAuth>}
+            />
+            <Route
+              path="/workspace/settings"
+              element={<RequireAuth><WorkspaceSettingsPage /></RequireAuth>}
             />
             <Route
               path="/workspace/relatorios"

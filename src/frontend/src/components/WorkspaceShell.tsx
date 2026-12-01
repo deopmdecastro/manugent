@@ -21,22 +21,23 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: '/workspace/equipment', label: 'Equipamentos', icon: 'fa-microchip' },
       { to: '/workspace/clients', label: 'Clientes', icon: 'fa-briefcase' },
       { to: '/workspace/kanban', label: 'Kanban de OTs', icon: 'fa-table-columns' },
+      { to: '/workspace/materials', label: 'Material', icon: 'fa-boxes-stacked' },
     ],
   },
   {
     title: 'Inteligência',
     items: [
+      { to: '/workspace/calendar', label: 'Calendário', icon: 'fa-calendar-days' },
       { to: '/ia', label: 'Assistente IA', icon: 'fa-robot' },
       { to: '/workspace/relatorios', label: 'Relatórios', icon: 'fa-chart-line' },
     ],
   },
 ]
 
+/* Módulos que continuam no dashboard legado (public/app/index.html).
+   À medida que são migrados, saem daqui e entram nas SECTIONS acima. */
 const LEGACY_PAGES: { label: string; page: string; icon: string }[] = [
   { label: 'Ficheiros', page: 'files', icon: 'fa-folder-open' },
-  { label: 'Calendário', page: 'calendar', icon: 'fa-calendar-days' },
-  { label: 'Material', page: 'materials', icon: 'fa-boxes-stacked' },
-  { label: 'Definições', page: 'settings', icon: 'fa-gear' },
 ]
 
 export function WorkspaceShell({
@@ -129,6 +130,14 @@ export function WorkspaceShell({
             ))}
           </div>
         </nav>
+
+        <NavLink
+          to="/workspace/settings"
+          className={({ isActive }) => `ws-nav-item ws-nav-item--foot${isActive ? ' is-active' : ''}`}
+        >
+          <i className="fas fa-gear" aria-hidden="true" />
+          <span>Definições</span>
+        </NavLink>
 
         <button type="button" className="ws-logout" onClick={logout}>
           <i className="fas fa-arrow-right-from-bracket" aria-hidden="true" /> Terminar sessão
