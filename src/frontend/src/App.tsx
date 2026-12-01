@@ -29,6 +29,8 @@ import { WorkspaceDashboardPage } from './pages/WorkspaceDashboardPage'
 import { WorkspaceOrdersPage } from './pages/WorkspaceOrdersPage'
 import { WorkspaceEquipmentPage } from './pages/WorkspaceEquipmentPage'
 import { WorkspaceKanbanPage } from './pages/WorkspaceKanbanPage'
+import { WorkspaceClientsPage } from './pages/WorkspaceClientsPage'
+import { WorkspaceReportsPage } from './pages/WorkspaceReportsPage'
 import { RequireAuth } from './components/RequireAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ScrollToTop } from './components/ScrollToTop'
@@ -83,6 +85,14 @@ export function App() {
             <Route
               path="/workspace/kanban"
               element={<RequireAuth><WorkspaceKanbanPage /></RequireAuth>}
+            />
+            <Route
+              path="/workspace/clients"
+              element={<RequireAuth><WorkspaceClientsPage /></RequireAuth>}
+            />
+            <Route
+              path="/workspace/relatorios"
+              element={<RequireAuth><WorkspaceReportsPage /></RequireAuth>}
             />
             <Route path="/superadmin" element={<SuperAdminPage />} />
             <Route path="/admin-empresa" element={<EmpresaAdminPage />} />
