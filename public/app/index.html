@@ -758,6 +758,54 @@
     }
     .ai-copy-btn:hover { opacity: 1; background: rgba(99,102,241,.15); color: var(--accent-purple-light); }
     .ai-copy-btn.is-copied { opacity: 1; color: #34d399; }
+    /* ── Ficheiros: grelha de subpastas responsiva (antes transbordava
+       horizontalmente em janelas de 1280–1440px) ── */
+    .table-scroll-hint {
+      display: none;
+      align-items: center; gap: 6px;
+      font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+      color: var(--text-muted); margin: 0 0 6px 2px;
+    }
+    @media (max-width: 900px) { .table-scroll-hint { display: flex; } }
+
+    /* ── Tabelas em telemóvel: mantêm colunas legíveis e passam a fazer
+       scroll horizontal dentro do cartão (antes ficavam simplesmente
+       cortadas, sem forma de ver as últimas colunas). ── */
+    @media (max-width: 900px) {
+      .page .card:has(.data-table) {
+        overflow-x: auto; -webkit-overflow-scrolling: touch;
+        /* Sombras clássicas de scroll: sinalizam que há mais colunas à
+           direita sem precisar de texto extra. */
+        background-image:
+          linear-gradient(to right, rgba(7,11,22,.96), rgba(7,11,22,0)),
+          linear-gradient(to left, rgba(7,11,22,.96), rgba(7,11,22,0)),
+          radial-gradient(farthest-side at 0 50%, rgba(0,0,0,.45), transparent),
+          radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,.45), transparent);
+        background-position: 0 0, 100% 0, 0 0, 100% 0;
+        background-repeat: no-repeat;
+        background-size: 26px 100%, 26px 100%, 12px 100%, 12px 100%;
+        background-attachment: local, local, scroll, scroll;
+      }
+      .data-table { min-width: 660px; }
+      .data-table th, .data-table td { padding-left: 10px; padding-right: 10px; }
+      .page .card:has(.data-table)::-webkit-scrollbar { height: 6px; }
+      .page .card:has(.data-table)::-webkit-scrollbar-thumb { background: rgba(129,140,248,.35); border-radius: 3px; }
+    }
+    .files-library-layout {
+      display: grid; gap: 20px;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    @media (min-width: 1024px) {
+      .files-library-layout { grid-template-columns: 280px minmax(0, 1fr); }
+    }
+    .files-library-layout > * { min-width: 0; }
+    .files-library-layout .card { overflow-x: auto; }
+    .files-subfolder-grid {
+      display: grid; gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    }
+    .files-subfolder-grid > * { min-width: 0; overflow: hidden; }
+
     /* ── Módulo Chat: widget com altura fixa, mensagens em baixo ── */
     .chat-widget-head {
       display: flex; align-items: center; justify-content: space-between;
@@ -4069,8 +4117,8 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>ID</th><th>Título</th><th>Equipamento</th><th>Tipo</th>
-                  <th>Prioridade</th><th>Estado</th><th>Técnico</th><th>Data</th><th></th>
+                  <th style="width:84px">Ref.</th><th>Título</th><th>Equipamento</th><th>Tipo</th>
+                  <th>Prioridade</th><th>Estado</th><th>Técnico</th><th style="width:96px">Data</th><th style="width:110px"></th>
                 </tr>
               </thead>
               <tbody id="ot-table-body">
@@ -4370,7 +4418,9 @@
             <button class="btn-primary" onclick="openLibraryUploadModal()"><i class="fas fa-upload"></i> Enviar Ficheiro</button>
           </div>
         </div>
-        <div class="grid lg:grid-cols-[280px_1fr] gap-5">
+        <!-- minmax(0,1fr) é essencial: sem isto a coluna de conteúdo cresce
+             além do contentor e a grelha de subpastas transborda à direita. -->
+        <div class="files-library-layout">
           <div class="card p-4">
             <h3 class="font-semibold text-sm mb-3">Pastas</h3>
             <div id="files-library-tree" class="space-y-0.5"></div>
@@ -4379,7 +4429,7 @@
             <div id="files-library-breadcrumb" class="flex items-center gap-2 text-sm text-slate-500 mb-3 flex-wrap"></div>
             <div class="card p-4 mb-4">
               <h3 class="font-semibold text-sm mb-3">Subpastas</h3>
-              <div id="files-library-subfolders" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+              <div id="files-library-subfolders" class="files-subfolder-grid"></div>
             </div>
             <div class="card overflow-x-auto">
               <table class="data-table files-table">
@@ -7990,6 +8040,7 @@ function showPage(page) {
   if (page === 'superadmin') renderSuperAdmin();
   updateGlobalSearchPlaceholder();
   ensurePageBackButtons();
+  setTimeout(enhanceScrollableTables, 120);
   refreshContextAIHeader();
   syncMobilePage(page);
   updateMobileBodyMode(page);
@@ -8372,7 +8423,7 @@ function renderMobileOTs() {
 
 function renderMobileOTCard(o) {
   return '<div class="mobile-card mobile-ot-card">' +
-    '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="flex items-center gap-2 text-xs text-indigo-300 mono"><i class="fas fa-calendar-day"></i> ' + escapeHtml(o.id) + '</div>' +
+    '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="flex items-center gap-2 text-xs text-indigo-300 mono" title="' + escapeHtml(o.id) + '"><i class="fas fa-calendar-day"></i> ' + formatShortId(o.id) + '</div>' +
     '<div class="text-xs text-slate-400 mt-2">' + escapeHtml(o.type || 'OT') + '</div><div class="mobile-ot-title mt-1">' + escapeHtml(o.title || 'Sem título') + '</div>' +
     '<div class="mobile-ot-meta"><div><i class="fas fa-clock"></i> ' + formatDateTime(o.date) + '</div><div><i class="fas fa-location-dot"></i> ' + escapeHtml(o.location || o.workBuildingName || 'Sem local') + '</div><div><i class="fas fa-user-hard-hat"></i> ' + escapeHtml(o.technicianName || 'Sem técnico') + '</div></div></div>' +
     '<span class="badge ' + getStatusClass(o.status) + '">' + escapeHtml(o.status || 'Aberta') + '</span></div>' +
@@ -11749,7 +11800,7 @@ function renderOTs() {
   } else {
     tbody.innerHTML = filtered.map(function(o) {
       return '<tr onclick="openOTDetail(\'' + o.id + '\')">' +
-        '<td class="mono text-xs text-slate-400">' + o.id + '</td>' +
+        '<td class="mono text-xs text-slate-400" title="' + escapeHtml(o.id) + '">' + formatShortId(o.id) + '</td>' +
         '<td class="font-medium" style="color:var(--text-primary)"><div class="flex items-center gap-3">' + renderSmallImage(o.image, o.title, 'fa-wrench') + '<span>' + o.title + '</span></div></td>' +
         '<td>' + (o.equipmentName || '—') + '</td>' +
         '<td><span class="badge badge-purple">' + o.type + '</span></td>' +
@@ -11763,6 +11814,15 @@ function renderOTs() {
   renderKanban(filtered);
   renderMobileOTs();
 }
+
+/** Referência curta de um UUID/ID para tabelas: 8 primeiros caracteres. */
+function formatShortId(value) {
+  var v = (value === null || value === undefined) ? '' : String(value);
+  if (!v) return '—';
+  if (v.length > 12) return '<span style="opacity:.85">#' + escapeHtml(v.slice(0, 8)) + '</span>';
+  return escapeHtml(v);
+}
+
 function renderOTActionButtons(o) {
   var html = '<div class="flex items-center gap-1 justify-end">' +
     '<button class="btn-ghost text-xs" title="Visualizar" onclick="event.stopPropagation();openOTDetail(\'' + o.id + '\')"><i class="fas fa-eye"></i></button>';
@@ -18755,6 +18815,25 @@ document.addEventListener('scroll', function(event) {
   if (target && target.nodeType === 1 && target.closest && target.closest('.select-enhanced')) return;
   closeEnhancedSelects();
 }, true);
+
+/**
+ * Em telemóvel as tabelas têm scroll horizontal. Este aviso discreto evita
+ * que o utilizador pense que faltam dados ("só vejo 3 colunas").
+ */
+function enhanceScrollableTables() {
+  if (window.innerWidth > 900) return;
+  document.querySelectorAll('.page .card').forEach(function(card) {
+    var table = card.querySelector('.data-table');
+    if (!table) return;
+    if (card.previousElementSibling && card.previousElementSibling.classList.contains('table-scroll-hint')) return;
+    if (card.scrollWidth <= card.clientWidth + 4) return;
+    var hint = document.createElement('div');
+    hint.className = 'table-scroll-hint';
+    hint.innerHTML = '<i class="fas fa-arrows-left-right"></i> Desliza para ver todas as colunas';
+    card.parentNode.insertBefore(hint, card);
+  });
+}
+
 function enhanceFileInputs() {
   document.querySelectorAll('input[type="file"].input-field').forEach(function(input) {
     input.classList.add('upload-hidden');
