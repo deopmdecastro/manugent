@@ -35,7 +35,15 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [lightPreview, setLightPreview] = useState(false)
-  const [redirectTo, setRedirectTo] = useState('/app/')
+  // Destino pós-login: `?redirect=` (definido pelo guard da área de trabalho)
+  // tem prioridade sobre a rota por omissão de cada perfil.
+  const redirectParam = (() => {
+    try {
+      const value = new URLSearchParams(window.location.search).get('redirect')
+      return value && value.startsWith('/') && !value.startsWith('//') ? value : null
+    } catch { return null }
+  })()
+  const [redirectTo, setRedirectTo] = useState(redirectParam || '/workspace')
   // Perfil de demonstração selecionado (o pill "superadmin"/"admin" nunca
   // destacava porque o estado era derivado do email e esses emails não
   // coincidiam com as contas reais da BD).
@@ -51,7 +59,8 @@ export function LoginPage() {
     try {
       const user = await login(email, password)
       const role = user?.role
-      if (role === 'superadmin') window.location.href = '/superadmin'
+      if (redirectParam) window.location.href = redirectParam
+      else if (role === 'superadmin') window.location.href = '/superadmin'
       else if (role === 'admin') window.location.href = '/admin-empresa'
       else window.location.href = redirectTo
     } catch (err) {

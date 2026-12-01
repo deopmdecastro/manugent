@@ -25,6 +25,8 @@ import { TermsPage } from './pages/static/TermsPage'
 import { GdprPage } from './pages/static/GdprPage'
 import { CookiesPage } from './pages/static/CookiesPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { WorkspaceDashboardPage } from './pages/WorkspaceDashboardPage'
+import { RequireAuth } from './components/RequireAuth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ScrollToTop } from './components/ScrollToTop'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -63,6 +65,10 @@ export function App() {
             <Route path="/termos" element={<TermsPage />} />
             <Route path="/gdpr" element={<GdprPage />} />
             <Route path="/cookies" element={<CookiesPage />} />
+            <Route
+              path="/workspace"
+              element={<RequireAuth><WorkspaceDashboardPage /></RequireAuth>}
+            />
             <Route path="/superadmin" element={<SuperAdminPage />} />
             <Route path="/admin-empresa" element={<EmpresaAdminPage />} />
             <Route path="/react/index.html" element={<Navigate to="/landing" replace />} />

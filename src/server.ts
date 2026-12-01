@@ -5040,6 +5040,7 @@ const REACT_SHELL_ROUTES = [
   '/changelog', '/sobre', '/funcionalidades', '/ia', '/precos', '/blog', '/blog/*',
   '/carreiras', '/contacto', '/parceiros', '/casos-de-sucesso', '/central-de-ajuda',
   '/privacidade', '/termos', '/gdpr', '/cookies', '/admin-empresa',
+  '/workspace', '/workspace/*',
 ]
 for (const route of REACT_SHELL_ROUTES) app.get(route, serveReactShell)
 
