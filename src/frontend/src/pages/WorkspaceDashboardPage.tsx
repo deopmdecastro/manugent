@@ -168,6 +168,22 @@ export function WorkspaceDashboardPage() {
         </div>
       )}
 
+      <nav className="ws-quick" aria-label="Atalhos">
+        {[
+          { to: '/workspace/ots', label: 'Ordens de Trabalho', icon: 'fa-wrench' },
+          { to: '/workspace/kanban', label: 'Kanban', icon: 'fa-table-columns' },
+          { to: '/workspace/equipment', label: 'Equipamentos', icon: 'fa-microchip' },
+          { to: '/workspace/calendar', label: 'Calendário', icon: 'fa-calendar-days' },
+          { to: '/workspace/materials', label: 'Material', icon: 'fa-boxes-stacked' },
+          { to: '/workspace/relatorios', label: 'Relatórios', icon: 'fa-chart-line' },
+        ].map(item => (
+          <Link key={item.to} to={item.to} className="ws-quick-item">
+            <i className={`fas ${item.icon}`} aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+
       <section className="ws-kpis" aria-label="Indicadores principais">
         <KpiCard
           label="OTs abertas"

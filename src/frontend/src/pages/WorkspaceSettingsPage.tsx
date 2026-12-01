@@ -49,7 +49,7 @@ export function WorkspaceSettingsPage() {
   return (
     <WorkspaceShell
       title="Definições"
-      description="Conta, equipa e permissões do teu perfil."
+      description="Identidade da conta e o que o teu perfil pode fazer."
     >
       <div className="ws-settings">
         <section className="ws-card">

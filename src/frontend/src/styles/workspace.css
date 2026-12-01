@@ -754,3 +754,33 @@
 .ws-perms li.is-allowed i { color: #34d399; }
 .ws-perms li.is-denied { color: var(--l-text-muted, #6f6f83); }
 .ws-perms li.is-denied i { color: #6f6f83; }
+
+/* ── Atalhos da visão geral ─────────────────────────────────────────────── */
+
+.ws-quick {
+  display: grid; gap: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.ws-quick-item {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 10px 12px; border-radius: 11px; text-decoration: none;
+  font-size: 12.5px; font-weight: 600;
+  color: var(--l-text-secondary, #b9b9c9);
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid var(--l-hairline-a, rgba(255, 255, 255, 0.07));
+  transition: color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.ws-quick-item i { font-size: 12px; color: #a78bfa; flex: 0 0 auto; }
+.ws-quick-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-quick-item:hover {
+  color: var(--l-text, #f4f4f8); border-color: rgba(124, 58, 237, 0.45);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 1180px) {
+  .ws-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .ws-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .ws-quick-item { padding: 9px 10px; font-size: 11.5px; }
+}
