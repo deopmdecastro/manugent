@@ -2295,6 +2295,25 @@ app.delete('/api/pause-reasons/:id', async (c) => {
 
 const CHAT_SCOPE_TYPES = ['maintenance_request', 'empresa', 'work_order', 'equipment', 'direct']
 
+/**
+ * Alguns escopos de chat usam ids que não são UUIDs (ex.: canal geral de um
+ * utilizador sem empresa — "/app?page=chat" usa `geral`). Sem normalização o
+ * Postgres devolvia 500 e o módulo Chat aparecia vazio.
+ */
+const CHAT_SCOPE_ID_ALIASES: Record<string, string> = {
+  geral: '00000000-0000-0000-0000-000000000000',
+  global: '00000000-0000-0000-0000-000000000000',
+}
+
+function normalizeChatScopeId(raw: string | undefined): string | null {
+  const value = (raw ?? '').trim()
+  if (!value) return null
+  const alias = CHAT_SCOPE_ID_ALIASES[value.toLowerCase()]
+  if (alias) return alias
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return value
+  return null
+}
+
 // Converte um par de userIds num scopeId (uuid) determinístico e simétrico,
 // para que a mesma conversa direta seja sempre encontrada independentemente
 // de quem a inicia.
@@ -2310,9 +2329,9 @@ app.get('/api/chat/channels', async (c) => {
   try {
     const db = requireDb()
     const scopeType = assertOption(c.req.query('scopeType'), CHAT_SCOPE_TYPES, 'scopeType')
-    const scopeId = c.req.query('scopeId')
+    const scopeId = normalizeChatScopeId(c.req.query('scopeId'))
     const userId = c.req.query('userId')
-    if (!scopeId) return jsonError(c, 'scopeId é obrigatório')
+    if (!scopeId) return jsonError(c, 'scopeId é obrigatório (uuid)')
 
     const { data: channels, error } = await db
       .from('chat_channels')
@@ -2351,7 +2370,8 @@ app.post('/api/chat/channels', async (c) => {
     const db = requireDb()
     const body = await c.req.json()
     const scopeType = assertOption(body.scopeType, CHAT_SCOPE_TYPES, 'scopeType')
-    if (!body.scopeId) return jsonError(c, 'scopeId é obrigatório')
+    const scopeId = normalizeChatScopeId(body.scopeId)
+    if (!scopeId) return jsonError(c, 'scopeId é obrigatório (uuid)')
     const isPrivate = !!body.isPrivate
 
     if (!isPrivate) {
@@ -2359,7 +2379,7 @@ app.post('/api/chat/channels', async (c) => {
         .from('chat_channels')
         .select('*')
         .eq('scope_type', scopeType)
-        .eq('scope_id', body.scopeId)
+        .eq('scope_id', scopeId)
         .eq('is_private', false)
         .maybeSingle()
       if (existing) return c.json({ channel: existing })
@@ -2367,7 +2387,7 @@ app.post('/api/chat/channels', async (c) => {
 
     const { data: channel, error } = await db.from('chat_channels').insert({
       scope_type: scopeType,
-      scope_id: body.scopeId,
+      scope_id: scopeId,
       name: body.name ?? null,
       is_private: isPrivate,
       created_by: body.userId ?? null,

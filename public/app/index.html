@@ -758,6 +758,33 @@
     }
     .ai-copy-btn:hover { opacity: 1; background: rgba(99,102,241,.15); color: var(--accent-purple-light); }
     .ai-copy-btn.is-copied { opacity: 1; color: #34d399; }
+    /* ── Módulo Chat: widget com altura fixa, mensagens em baixo ── */
+    .chat-widget-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.06);
+    }
+    .chat-widget-title { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 8px; }
+    .chat-widget-body {
+      flex: 1 1 auto; min-height: 320px; max-height: none; overflow-y: auto;
+      padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      justify-content: flex-end;
+    }
+    .chat-widget-body > p { margin-top: auto; margin-bottom: auto; text-align: center; }
+    .chat-msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 78%; }
+    .chat-msg--mine { align-self: flex-end; align-items: flex-end; }
+    .chat-msg-meta { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+    .chat-msg-bubble {
+      font-size: 14px; line-height: 1.5; padding: 9px 13px;
+      border-radius: 12px 12px 12px 4px;
+      background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.06);
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .chat-msg--mine .chat-msg-bubble {
+      border-radius: 12px 12px 4px 12px;
+      background: linear-gradient(135deg, rgba(124,58,237,.85), rgba(99,102,241,.85));
+      border-color: rgba(129,140,248,.45); color: #fff;
+    }
+    .chat-widget-composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid rgba(255,255,255,.06); }
     .ai-chat-toolbar {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 10px 16px; border-bottom: 1px solid var(--border);
@@ -4692,7 +4719,7 @@
           <span id="chat-scope-breadcrumb-label"></span>
           <button class="btn-ghost btn-sm" onclick="returnToGeneralChat()"><i class="fas fa-house"></i> Geral da Empresa</button>
         </div>
-        <div class="grid md:grid-cols-3 gap-5" style="min-height:520px">
+        <div class="grid md:grid-cols-3 gap-5" style="min-height:440px">
           <div class="card p-3 md:col-span-1">
             <div class="flex items-center justify-between mb-2 px-1">
               <h4 class="font-medium text-sm">Canais</h4>
@@ -4700,8 +4727,8 @@
             </div>
             <div id="chat-channel-list" class="space-y-1"><p class="text-slate-500 text-sm px-1">A carregar…</p></div>
           </div>
-          <div class="card p-0 md:col-span-2 flex flex-col" style="min-height:520px">
-            <div id="chat-main-widget" class="flex-1"></div>
+          <div class="card p-0 md:col-span-2 flex flex-col" style="height:min(68vh,640px);min-height:440px">
+            <div id="chat-main-widget" class="flex-1" style="display:flex;flex-direction:column;min-height:0"></div>
           </div>
         </div>
       </div>
@@ -8552,10 +8579,12 @@ function doLogin() {
       try { localStorage.setItem('mg_auth_token', token); } catch (e) {}
       APP.authToken = token;
       APP.user = {
+        id: (user && user.id) || null,
         name: (user && (user.name || user.nome || user.full_name)) || email,
         email: (user && user.email) || email,
         role: (user && (user.role || user.papel)) || 'admin',
-        empresa_id: (user && (user.empresa_id || user.company_id)) || null
+        empresa_id: (user && (user.empresa_id || user.company_id)) || null,
+        team_id: (user && user.team_id) || null
       };
       saveData(); showApp();
       return;
@@ -10494,11 +10523,40 @@ var REQUEST_STATUS_CLASSES = {
 var REQUEST_APPROVAL_LABELS = { pendente: 'Pendente', aprovado: 'Aprovado', rejeitado: 'Rejeitado' };
 var REQUEST_APPROVAL_CLASSES = { pendente: 'badge-yellow', aprovado: 'badge-green', rejeitado: 'badge-red' };
 
+/**
+ * Id do utilizador autenticado. O dashboard legado recebe o perfil via
+ * `mg_data` (ponte com a app React); se o id não estiver lá, descodificamos o
+ * payload do JWT em `mg_auth_token`. Sem isto as mensagens de chat ficavam
+ * sem autor (user_id null) e apareciam todas como "não lidas/minhas".
+ */
+function getUserIdFromToken() {
+  try {
+    var token = localStorage.getItem('mg_auth_token') || '';
+    if (!token || token.indexOf('mg-session-') === 0) return null;
+    var payload = token.split('.')[1];
+    if (!payload) return null;
+    var json = JSON.parse(decodeURIComponent(escape(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))));
+    return json && (json.id || json.sub || json.user_id) || null;
+  } catch (e) { return null; }
+}
+
 function currentUserId() {
-  return APP.user ? APP.user.id : null;
+  if (APP.user && APP.user.id) return APP.user.id;
+  var fromToken = getUserIdFromToken();
+  if (fromToken) {
+    APP.user = APP.user || {};
+    APP.user.id = fromToken;
+    return fromToken;
+  }
+  return null;
 }
 function currentEmpresaScopeId() {
-  return APP.user && APP.user.empresa_id ? String(APP.user.empresa_id) : (APP.user ? String(APP.user.id) : 'geral');
+  // Nunca devolver "undefined": o servidor exige um UUID. SuperAdmin (sem
+  // empresa) usa o canal geral partilhado (`geral` → uuid nulo no servidor).
+  if (APP.user && APP.user.empresa_id) return String(APP.user.empresa_id);
+  if (APP.user && APP.user.team_id) return String(APP.user.team_id);
+  if (APP.user && APP.user.id) return String(APP.user.id);
+  return 'geral';
 }
 function requestClientName(req) {
   var c = (APP.clients || []).find(function(x) { return x.id === req.client_id; });
@@ -10791,16 +10849,19 @@ function renderChatWidget(channelId, messages) {
   var bodyHtml = messages.map(function(m) {
     var mine = m.user_id && currentUserId() && m.user_id === currentUserId();
     var when = m.created_at ? new Date(m.created_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : '';
-    return '<div style="margin-bottom:8px">' +
-      '<div class="text-xs text-slate-500">' + escapeHtml(m.user_name || 'Utilizador') + ' · ' + when + '</div>' +
-      '<div class="text-sm' + (mine ? ' font-medium' : '') + '" style="background:rgba(255,255,255,.04);padding:6px 10px;border-radius:8px;display:inline-block;max-width:100%">' + escapeHtml(m.body) + '</div>' +
+    return '<div class="chat-msg' + (mine ? ' chat-msg--mine' : '') + '">' +
+      '<div class="chat-msg-meta">' + escapeHtml(m.user_name || 'Utilizador') + ' · ' + when + '</div>' +
+      '<div class="chat-msg-bubble">' + escapeHtml(m.body) + '</div>' +
       '</div>';
   }).join('');
+  var scopeLabel = APP.chat.scopeType === 'empresa' ? 'Canal geral' : 'Conversa';
   container.innerHTML =
-    '<div id="chat-messages-' + containerId + '" style="max-height:340px;overflow-y:auto;padding:10px">' + (bodyHtml || '<p class="text-slate-500 text-sm">Sem mensagens ainda. Diz olá!</p>') + '</div>' +
-    '<div style="display:flex;gap:8px;padding:10px;border-top:1px solid rgba(255,255,255,.06)">' +
+    '<div class="chat-widget-head"><span class="chat-widget-title"><i class="fas fa-hashtag"></i> ' + scopeLabel + '</span>' +
+    '<button class="btn-ghost btn-sm" onclick="loadChatMessages(\'' + (channelId || '') + '\')" title="Atualizar"><i class="fas fa-rotate-right"></i></button></div>' +
+    '<div id="chat-messages-' + containerId + '" class="chat-widget-body">' + (bodyHtml || '<p class="text-slate-500 text-sm">Sem mensagens ainda. Diz olá!</p>') + '</div>' +
+    '<div class="chat-widget-composer">' +
     '<input type="text" class="input-field" style="flex:1" id="chat-input-' + containerId + '" placeholder="Escrever mensagem…" onkeydown="if(event.key===\'Enter\'){sendChatMessage(\'' + containerId + '\')}">' +
-    '<button class="btn-primary" onclick="sendChatMessage(\'' + containerId + '\')"><i class="fas fa-paper-plane"></i></button>' +
+    '<button class="btn-primary" onclick="sendChatMessage(\'' + containerId + '\')" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button>' +
     '</div>';
   var scrollEl = document.getElementById('chat-messages-' + containerId);
   if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;

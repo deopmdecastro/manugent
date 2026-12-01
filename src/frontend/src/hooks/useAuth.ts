@@ -82,9 +82,11 @@ function persist(user: User | null, token?: string) {
       const existingRaw = localStorage.getItem('mg_data')
       const existingData = existingRaw ? JSON.parse(existingRaw) : {}
       existingData.user = {
+        id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
+        empresa_id: user.empresaId ?? null,
       }
       localStorage.setItem('mg_data', JSON.stringify(existingData))
       /* Partilha o JWT real com o dashboard legado (/app), que o usa em
